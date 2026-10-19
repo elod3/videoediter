@@ -161,3 +161,15 @@ def test_timeline_strings_cannot_inject_ffmpeg_filters(vhome, talking_video, tmp
             assert c.put("/api/projects/p/timeline", json=evil).status_code == 422, evil
     ok = Timeline(clips=[], visualizer={"color": "#FFD400"})
     assert ok.visualizer.color == "#FFD400"
+
+
+def test_batch_cannot_escape_the_lock_or_publish(locked):
+    """batch e doar o scurtătură: aceleași gărzi pe fiecare pas, publicarea interzisă explicit."""
+    assert m.batch("alt-client", [{"tool": "timeline_view"}]).startswith("REFUZAT (securitate)")
+    out = m.batch("p1", [{"tool": "asset_list", "args": {"project": "alt-client"}}])  # proiectul din pas e ignorat
+    assert "REFUZAT" not in out and "alt-client" not in out
+    for name in ("post_publish", "batch", "_vault"):
+        out = m.batch("p1", [{"tool": name, "args": {}}])
+        assert "REFUZAT" in out and "oprit la pasul 1" in out, name
+    out = m.batch("p1", [{"tool": "asset_add", "args": {"path": "/etc/hostname"}}])
+    assert "REFUZAT" in out                                                           # căile trec tot prin check_path

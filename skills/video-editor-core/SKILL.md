@@ -56,6 +56,12 @@ randarea e deterministă. Starea stă pe server, în proiect — nu o ține în 
 - `frames_look` = 1 imagine cu 12 cadre. Deschide-o doar când decizia depinde de imagine (reframe, b-roll, scene).
 - Nu cere transcriptul întreg de două ori — e în cache, cere doar intervalul de care ai nevoie.
 - Nu randa final până preview-ul nu e ok. Render final = scump.
+- **`batch`**: pașii a căror ordine o știi deja (curățare → format → subtitrări → muzică → sfx) într-un singur apel.
+  Fiecare tur al tău costă secunde și tokeni; un batch de 5 pași = un tur. Cheamă separat doar pasul care depinde
+  de ce vezi în rezultatul altuia (ex. `reel_plan` înainte de `motion_add`, `frames_look` înainte de `reframe`).
+- Re-randarea e ieftină după ce schimbi doar ce e peste imagine (subtitrări, motion, muzică, sfx, B-roll): clipurile
+  scumpe (retuș, LUT, fundal) stau în cache. Schimbările de imagine pe clip (retuș, culoare, fundal) le grupează
+  înainte de primul preview.
 
 ## Condiția de "gata"
 

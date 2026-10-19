@@ -224,3 +224,23 @@ def test_render_completes_the_matte_for_new_clips(vhome, talking_video, fake_mat
     fr = _mask_frames(p.tl.mattes["a0"])
     assert len(fr) == 80 and fr[60:].min() > 200            # randarea a calculat bucata 3, cu masca
     assert abs(r["duration"] - 1.8) < 0.05
+
+
+def test_batch_runs_steps_in_order_and_stops_on_error(vhome, talking_video):
+    from vedit import mcp_server as m
+
+    p = Project("bt")
+    p.add_asset(talking_video)
+    out = m.batch("bt", [{"tool": "clip_add", "args": {"asset": "a0", "src_in": 0, "src_out": 2}},
+                         {"tool": "clip_add", "args": {"asset": "a0", "src_in": 4, "src_out": 5}},
+                         {"tool": "timeline_format", "args": {"fmt": "9:16"}},
+                         {"tool": "text_add", "args": {"start": 0, "end": 1, "text": "Salut"}}])
+    assert out.count("\n") >= 4 and "EROARE" not in out and "ultimul pas reușit" in out
+    p = Project("bt")
+    assert len(p.tl.clips) == 2 and p.tl.height > p.tl.width and len(p.tl.texts) == 1
+    out = m.batch("bt", '[{"tool": "clip_remove", "args": {"clip_id": "nu-exista"}},'
+                        ' {"tool": "text_add", "args": {"start": 0, "end": 1, "text": "Nu"}}]')
+    assert "oprit la pasul 1" in out and len(Project("bt").tl.texts) == 1          # al doilea pas n-a rulat
+    out = m.batch("bt", [{"tool": "nu_exista"}, {"tool": "text_add", "args": {"start": 0, "end": 1, "text": "Da"}}],
+                  keep_going=True)
+    assert "tool necunoscut" in out and len(Project("bt").tl.texts) == 2

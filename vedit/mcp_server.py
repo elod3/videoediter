@@ -1140,6 +1140,57 @@ def reel_check(project: str, path: str = "") -> str:
     return Project(project).reel_check(path or None)
 
 
+# ---------------- mai mulți pași deodată ----------------
+# batch nu ocolește nimic: fiecare pas trece prin @tool (buget, lacăt pe proiect), iar ce e interzis în joburi
+# (publicarea) e interzis și aici, explicit, nu doar ascuns din listă
+BATCH_DENY = {"batch", "post_publish", "_vault"}
+BATCH_MAX = 30
+
+
+@tool
+def batch(project: str, steps: list[dict] | str, keep_going: bool = False) -> str:
+    """Mai mulți pași de editare într-un singur apel: același rezultat ca apelurile pe rând, fără un tur al tău
+    între ei (editul iese mult mai repede). steps = listă de {"tool": "cut_silences", "args": {...}}; proiectul
+    se pune singur. Se oprește la prima eroare (keep_going=True continuă). Fiecare pas e un pas de undo separat și
+    consumă bugetul ca un apel normal. Pune în batch pașii a căror ordine o știi deja (ex. curățare -> format ->
+    subtitrări -> muzică); când un pas depinde de ce vezi în rezultatul altuia, cheamă-l separat.
+    Răspunsul: o linie per pas + ieșirea completă a ultimului pas reușit."""
+    if isinstance(steps, str):
+        try:
+            steps = json.loads(steps)
+        except json.JSONDecodeError as e:
+            raise ValueError(f"steps: JSON invalid ({e})") from None
+    if not isinstance(steps, list) or not steps:
+        raise ValueError('steps: o listă nevidă de {"tool": ..., "args": {...}}')
+    if len(steps) > BATCH_MAX:
+        raise ValueError(f"cel mult {BATCH_MAX} pași într-un batch")
+    tools = {n: f for n, f in globals().items() if callable(f) and hasattr(f, "__wrapped__")
+             and getattr(f, "__module__", "") == __name__}
+    lines, last = [], ""
+    for i, st in enumerate(steps, 1):
+        name = st.get("tool") if isinstance(st, dict) else None
+        args = st.get("args") or {} if isinstance(st, dict) else None
+        if name in BATCH_DENY:
+            out = f"REFUZAT: {name} nu se poate chema din batch"
+        elif name not in tools:
+            out = f"EROARE: tool necunoscut: {name!r}"
+        elif not isinstance(args, dict):
+            out = "EROARE: args trebuie să fie un obiect {nume: valoare}"
+        else:
+            args = {k: v for k, v in args.items() if k != "project"}  # mereu proiectul acestui batch
+            out = tools[name](project=project, **args)
+        failed = out.startswith(("EROARE", "REFUZAT"))
+        first = out.strip().splitlines()[0] if out.strip() else "ok"
+        lines.append(f"{i}. {name}: {first[:200]}")
+        if failed:
+            if not keep_going:
+                lines.append(f"oprit la pasul {i}; pașii de dinainte au rămas aplicați (undo îi anulează pe rând)")
+                break
+        else:
+            last = out
+    return "\n".join(lines) + (f"\n--- ultimul pas reușit ---\n{last}" if last else "")
+
+
 def main() -> None:
     mcp.run()
 

@@ -3,7 +3,7 @@
 Lista completă, luată din cod. Fiecare funcție are între paranteze numele tool-ului pe care îl folosește
 agentul; tu nu trebuie să-l știi, doar ceri în cuvintele tale. Unde e util, e dat și un exemplu de cerere.
 
-Pe scurt: **112 tool-uri**, **19 skill-uri** (instrucțiunile de editor ale agentului), **site cu
+Pe scurt: **118 tool-uri**, **22 de skill-uri** (instrucțiunile de editor ale agentului), **site cu
 conturi și plăți** și **3 moduri de a rula agentul**.
 
 ---
@@ -197,6 +197,7 @@ capitole care se descifrează, card 3D cu poză, cursor care apasă pe CTA.
 | Capitole YouTube (`chapters_set`) | pentru descriere, opțional și ca titluri în video |
 | QA automat (`qa_check`) | durată, rezoluție, loudness, clipping, cadre negre, liniști lungi, plus verificări vizuale (subtitrarea peste față, fața tăiată la margine) |
 | Ochii agentului (`frames_look`, `media_analyze`, `timeline_view`) | se uită la cadre, analizează clipul și citește montajul ca text |
+| Mai mulți pași deodată (`batch`) | până la 30 de operații într-un singur apel al agentului (ex. curățare → format → subtitrări → muzică): editul iese mai repede, fiecare pas rămâne un pas de undo și trece prin aceleași verificări de securitate |
 
 ## 14. Siguranță
 
