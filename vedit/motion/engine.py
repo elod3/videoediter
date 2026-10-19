@@ -54,7 +54,9 @@ class _Pipe:
                 "--no-first-run", "--no-default-browser-check", "--disable-gpu", "--hide-scrollbars",
                 "--mute-audio", "--disable-extensions", "--disable-background-networking", "--disable-sync",
                 "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost", "--allow-file-access-from-files",
-                "--force-device-scale-factor=1", "--font-render-hinting=none", f"--window-size={width},{height}"]
+                "--force-device-scale-factor=1", "--font-render-hinting=none", f"--window-size={width},{height}",
+                # fără ritmul de 60 Hz al ecranului: captura nu mai așteaptă vsync (~40 ms/cadru în loc de ~65)
+                "--disable-gpu-vsync", "--disable-frame-rate-limit"]
         if os.environ.get("VEDIT_CHROME_NO_SANDBOX") == "1":  # doar în Docker (seccomp blochează namespace-urile);
             args.append("--no-sandbox")                      # pagina e oricum locală, fără rețea, doar șabloane
         args.append("about:blank")
@@ -121,7 +123,9 @@ class _Pipe:
                 raise MotionError(f"{method}: fără răspuns de la Chromium")
 
     def open(self, url: str, width: int, height: int) -> None:
-        tid = self.call("Target.createTarget", {"url": "about:blank"}, session=False)["targetId"]
+        if getattr(self, "target", None):  # același Chromium, alt bloc: tab-ul vechi se închide
+            self.call("Target.closeTarget", {"targetId": self.target}, session=False)
+        self.target = tid = self.call("Target.createTarget", {"url": "about:blank"}, session=False)["targetId"]
         self.session = self.call("Target.attachToTarget", {"targetId": tid, "flatten": True},
                                  session=False)["sessionId"]
         self.call("Emulation.setDeviceMetricsOverride", {"width": width, "height": height,
@@ -220,37 +224,106 @@ def cache_key(block: str, params: dict, style: dict, width: int, height: int, fp
     return h.hexdigest()[:16]
 
 
+def _wait_ready(cdp: _Pipe, block: str) -> None:
+    t0 = time.monotonic()
+    while not cdp.eval("!!(window.__vedit && window.__vedit.ready)"):
+        if time.monotonic() - t0 > 20:
+            err = cdp.eval("window.__vedit_error || ''")
+            raise MotionError(f"blocul {block} nu s-a încărcat {err}")
+        time.sleep(0.02)
+
+
+def workers() -> int:
+    """Câte procese Chromium randează în paralel. Captura e limitată de latența lui Chromium, nu de procesor,
+    deci câteva procese umplu bine mașina; VEDIT_MOTION_WORKERS îl fixează (1 = ca înainte, secvențial)."""
+    env = os.environ.get("VEDIT_MOTION_WORKERS")
+    if env:
+        return max(1, int(env))
+    return max(1, min(6, (os.cpu_count() or 2) // 2))
+
+
+def render_many(jobs: list[dict]) -> list[Path]:
+    """Randează mai multe blocuri deodată: fiecare job = argumentele lui render_frames (block, params, style,
+    width, height, fps, duration, out_dir, images). Blocurile lungi se împart în bucăți de cadre (seek-ul e fără
+    stare, deci o bucată poate porni de oriunde), iar bucățile se împart între câteva procese Chromium, fiecare
+    refolosit pentru mai multe blocuri. Cache: un out_dir cu .done nu se mai randează."""
+    import queue
+    import threading
+
+    outs = [Path(j["out_dir"]) for j in jobs]
+    todo, seen = [], set()
+    for j, out in zip(jobs, outs):
+        if (out / ".done").exists() or out in seen:  # aceeași cheie de două ori (ex. aceeași frază): o dată
+            continue
+        seen.add(out)
+        n = max(1, int(round(j["duration"] * j["fps"])))
+        todo.append({**j, "out_dir": out, "n": n, "images": j.get("images") or {}})
+    if not todo:
+        return outs
+    k = workers()
+    total = sum(t["n"] for t in todo)
+    size = max(15, -(-total // k))  # bucăți egale între procese, dar nu sub ~0,5 s (pagina se încarcă o dată pe bucată)
+    tasks: queue.Queue = queue.Queue()
+    try:
+        for t in todo:
+            t["tmp"] = t["out_dir"].with_name(t["out_dir"].name + ".part")
+            shutil.rmtree(t["tmp"], ignore_errors=True)
+            t["tmp"].mkdir(parents=True)
+            t["page"] = page_for(t["block"], t["params"], t["style"], t["width"], t["height"], t["duration"],
+                                 t["images"])
+            for i0 in range(0, t["n"], size):
+                tasks.put((t, i0, min(i0 + size, t["n"])))
+        errors: list[BaseException] = []
+
+        def work():
+            cdp, page = None, None
+            try:
+                while not errors:
+                    try:
+                        t, i0, i1 = tasks.get_nowait()
+                    except queue.Empty:
+                        return
+                    if cdp is None:
+                        cdp = _Pipe(t["width"], t["height"])
+                    if page is not t["page"]:
+                        cdp.open((t["page"] / "index.html").as_uri(), t["width"], t["height"])
+                        _wait_ready(cdp, t["block"])
+                        page = t["page"]
+                    for i in range(i0, i1):
+                        cdp.eval(f"window.__vedit.seek({i / t['fps']:.6f})")
+                        (t["tmp"] / f"{i:05d}.png").write_bytes(cdp.shot())
+            except BaseException as e:  # noqa: BLE001 - se ridică în firul principal
+                errors.append(e)
+            finally:
+                if cdp is not None:
+                    cdp.close()
+
+        threads = [threading.Thread(target=work, daemon=True) for _ in range(min(k, tasks.qsize()))]
+        for th in threads:
+            th.start()
+        for th in threads:
+            th.join()
+        if errors:
+            raise errors[0]
+        for t in todo:
+            out = t["out_dir"]
+            shutil.rmtree(out, ignore_errors=True)
+            t["tmp"].rename(out)
+            (out / ".done").write_text(str(t["n"]))
+    finally:
+        for t in todo:
+            if "page" in t:
+                shutil.rmtree(t["page"], ignore_errors=True)
+            if "tmp" in t:
+                shutil.rmtree(t["tmp"], ignore_errors=True)
+    return outs
+
+
 def render_frames(block: str, params: dict, style: dict, width: int, height: int, fps: float, duration: float,
                   out_dir: Path, images: dict[str, str] | None = None) -> Path:
     """Scrie out_dir/00000.png ... (alfa). Cache: dacă out_dir/.done există, nu mai randează."""
-    images = images or {}
-    out_dir = Path(out_dir)
-    if (out_dir / ".done").exists():
-        return out_dir
-    tmp = out_dir.with_name(out_dir.name + ".part")
-    shutil.rmtree(tmp, ignore_errors=True)
-    tmp.mkdir(parents=True)
-    page = page_for(block, params, style, width, height, duration, images)
-    cdp = _Pipe(width, height)
-    try:
-        cdp.open((page / "index.html").as_uri(), width, height)
-        t0 = time.monotonic()
-        while not cdp.eval("!!(window.__vedit && window.__vedit.ready)"):
-            if time.monotonic() - t0 > 20:
-                err = cdp.eval("window.__vedit_error || ''")
-                raise MotionError(f"blocul {block} nu s-a încărcat {err}")
-            time.sleep(0.05)
-        n = max(1, int(round(duration * fps)))
-        for i in range(n):
-            cdp.eval(f"window.__vedit.seek({i / fps:.6f})")
-            (tmp / f"{i:05d}.png").write_bytes(cdp.shot())
-    finally:
-        cdp.close()
-        shutil.rmtree(page, ignore_errors=True)
-    shutil.rmtree(out_dir, ignore_errors=True)
-    tmp.rename(out_dir)
-    (out_dir / ".done").write_text(str(n))
-    return out_dir
+    return render_many([dict(block=block, params=params, style=style, width=width, height=height, fps=fps,
+                             duration=duration, out_dir=out_dir, images=images)])[0]
 
 
 def still(block: str, params: dict, style: dict, width: int, height: int, duration: float, at: float,
@@ -260,11 +333,7 @@ def still(block: str, params: dict, style: dict, width: int, height: int, durati
     cdp = _Pipe(width, height)
     try:
         cdp.open((page / "index.html").as_uri(), width, height)
-        t0 = time.monotonic()
-        while not cdp.eval("!!(window.__vedit && window.__vedit.ready)"):
-            if time.monotonic() - t0 > 20:
-                raise MotionError(f"blocul {block} nu s-a încărcat")
-            time.sleep(0.05)
+        _wait_ready(cdp, block)
         cdp.eval(f"window.__vedit.seek({at:.6f})")
         return cdp.shot()
     finally:

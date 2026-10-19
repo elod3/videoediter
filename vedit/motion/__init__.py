@@ -11,7 +11,7 @@ import json
 import re
 from pathlib import Path
 
-from .engine import BLOCKS, MotionError, cache_key, render_frames, still  # noqa: F401
+from .engine import BLOCKS, MotionError, cache_key, render_frames, render_many, still  # noqa: F401
 
 STYLES = Path(__file__).parent / "styles"
 

@@ -10,7 +10,7 @@ dezvoltă pe Arch Linux, deploy pe un VPS ieftin (vezi `docs/DEPLOY.md`).
 |---|---|
 | `vedit/timeline.py` | modelul Timeline (pydantic): clipuri V1, B-roll V2, captions, text, muzică, format, culoare. **Sursa de adevăr.** |
 | `vedit/project.py` | `Project` = asset-uri + cache de analize + timeline + istoric (undo). Toate operațiile de editare |
-| `vedit/render.py` | Timeline → O SINGURĂ comandă ffmpeg (`filter_complex`). Fără LLM, determinist |
+| `vedit/render.py` | Timeline → O SINGURĂ comandă ffmpeg (`filter_complex`). Fără LLM, determinist. Înainte: `clip_cache` randează separat (și ține în `VEDIT_HOME/.clips`) imaginea clipurilor scumpe, cheia = comanda lor; `precrop` taie fereastra din sursă înaintea filtrelor scumpe (pe margini pare: crop pe yuv420p rotunjește x/y); `prerender_frames` face toate cadrele din Chromium deodată, la rezoluția timeline-ului |
 | `vedit/ff.py`, `probe.py` | găsirea/rularea ffmpeg și ffprobe (`VEDIT_FFMPEG`, `VEDIT_FFPROBE`) |
 | `vedit/analyze.py` | liniști, tăieturi de scenă, loudness, cadre negre, contact sheet |
 | `vedit/transcribe.py` | faster-whisper, cuvinte cu id (`w12`) pentru tăieturi precise |

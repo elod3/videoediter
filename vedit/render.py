@@ -4,7 +4,9 @@ Ordinea straturilor, de jos în sus: V1 (clipuri + grading + intro/outro) -> V2 
 """
 from __future__ import annotations
 
+import json
 import os
+import re
 import tempfile
 from contextvars import ContextVar
 
@@ -314,10 +316,11 @@ def studio_png(path: str, W: int, H: int, color: str) -> None:
     cv2.imwrite(path, np.clip(img, 0, 255).astype(np.uint8))
 
 
-def motion_frames(tl: Timeline, assets: dict[str, MediaInfo], W: int, H: int):
+def motion_frames(tl: Timeline, assets: dict[str, MediaInfo], W: int, H: int, jobs: list | None = None):
     """(bloc, folder cu cadre) pentru fiecare bloc de motion; randate o dată și ținute în cache.
 
-    Cache-ul stă în VEDIT_HOME/.motion (cheia = bloc + parametri + stil + rezoluție + fps + durată + poze)."""
+    Cache-ul stă în VEDIT_HOME/.motion (cheia = bloc + parametri + stil + rezoluție + fps + durată + poze).
+    Cu `jobs` (o listă), doar adună ce e de randat, pentru prerender_frames."""
     from pathlib import Path
 
     from .motion import image_file, render_frames, resolve_style
@@ -338,6 +341,10 @@ def motion_frames(tl: Timeline, assets: dict[str, MediaInfo], W: int, H: int):
         for layer in motion_layers(mv):
             params = {**base, "_layer": layer} if layer != "all" else base
             key = cache_key(mv.block, params, style, W, H, tl.fps, dur, imgs)
+            if jobs is not None:
+                jobs.append(dict(block=mv.block, params=params, style=style, width=W, height=H, fps=tl.fps,
+                                 duration=dur, out_dir=root / key, images=imgs))
+                continue
             d = render_frames(mv.block, params, style, W, H, tl.fps, dur, root / key, imgs)
             out.append((mv, str(d), layer))
     return out
@@ -353,7 +360,7 @@ def motion_layers(mv) -> tuple[str, ...]:
     return ("all",)
 
 
-def caption_frames(tl: Timeline, W: int, H: int):
+def caption_frames(tl: Timeline, W: int, H: int, jobs: list | None = None):
     """(subtitrare, folder cu cadre) pentru subtitrările randate prin vedit/motion (Timeline.caption_engine)."""
     from pathlib import Path
 
@@ -382,8 +389,27 @@ def caption_frames(tl: Timeline, W: int, H: int):
                   "y": tl.caption_y}
         dur = round(total, 3)
         key = cache_key("captions", params, style, W, H, tl.fps, dur, {})
+        if jobs is not None:
+            jobs.append(dict(block="captions", params=params, style=style, width=W, height=H, fps=tl.fps,
+                             duration=dur, out_dir=root / key))
+            continue
         out.append((cap, str(render_frames("captions", params, style, W, H, tl.fps, dur, root / key))))
     return out
+
+
+def prerender_frames(tl: Timeline, assets: dict[str, MediaInfo]) -> None:
+    """Toate cadrele din Chromium ale montajului (blocuri de motion + subtitrări de creator), randate deodată, în
+    paralel (motion.render_many). Mereu la rezoluția timeline-ului: preview-ul le micșorează în ffmpeg, deci
+    preview-ul și finalul folosesc același cache (după un preview, finalul nu mai randează nimic în Chromium)."""
+    from .motion import render_many
+
+    jobs: list = []
+    if tl.motion:
+        motion_frames(tl, assets, tl.width, tl.height, jobs)
+    if tl.caption_engine == "motion" and tl.captions:
+        caption_frames(tl, tl.width, tl.height, jobs)
+    if jobs:
+        render_many(jobs)
 
 
 def tonemap(m: MediaInfo | None) -> str:
@@ -405,12 +431,14 @@ def _lut(tl: Timeline, asset: str) -> str:
     return tm
 
 
-def _frame(tl: Timeline, c: Clip, m: MediaInfo, W: int, H: int) -> str:
-    """Încadrarea (crop/pad) + zoom animat, fără culoare: aceeași pentru imagine și pentru masca persoanei."""
+def _frame(tl: Timeline, c: Clip, m: MediaInfo, W: int, H: int, pix: str = "") -> str:
+    """Încadrarea (crop/pad) + zoom animat, fără culoare: aceeași pentru imagine și pentru masca persoanei.
+    `pix` (imaginea: yuv420p) = formatul în care se mărește: după un LUT imaginea e RGB, iar mărirea în RGB la
+    cadrul întreg costă mult; conversia vine după crop (exact și pe x impar), înainte de scale."""
     if tl.fill == "crop":
         # fereastra pe aspectul timeline-ului: preview-ul și finalul au exact aceeași încadrare
         cw, ch, x, y = crop_box(m.width, m.height, tl.width, tl.height, c)
-        fit = f"crop={cw}:{ch}:{x}:{y},scale={W}:{H}"
+        fit = f"crop={cw}:{ch}:{x}:{y},{f'format={pix},' if pix else ''}scale={W}:{H}"
     else:  # pad (și geometria lui „blur”: imaginea întreagă, centrată)
         fit = f"scale={W}:{H}:force_original_aspect_ratio=decrease,pad={W}:{H}:(ow-iw)/2:(oh-ih)/2:black"
     return fit + _zoom_anim(c, W, H)
@@ -419,7 +447,7 @@ def _frame(tl: Timeline, c: Clip, m: MediaInfo, W: int, H: int) -> str:
 def fit_filter(tl: Timeline, c: Clip, m: MediaInfo, W: int, H: int, media=None) -> str:
     """Grading + încadrare (crop/pad) + zoom animat + efecte, pentru un clip cu o singură imagine.
     `m` e media unghiului afișat (c.angle sau c.asset)."""
-    return _lut(tl, c.angle or c.asset) + _frame(tl, c, m, W, H) + _fx(c, W, H, tl.fps, media)
+    return _lut(tl, c.angle or c.asset) + _frame(tl, c, m, W, H, "yuv420p") + _fx(c, W, H, tl.fps, media)
 
 
 def with_bookends(tl: Timeline, assets: dict[str, MediaInfo]) -> tuple[Timeline, float]:
@@ -457,7 +485,11 @@ def with_bookends(tl: Timeline, assets: dict[str, MediaInfo]) -> tuple[Timeline,
 
 
 def build_command(tl: Timeline, assets: dict[str, MediaInfo], out_path: str, *,
-                  preview: bool = False, workdir: str | None = None) -> tuple[list[str], str]:
+                  preview: bool = False, workdir: str | None = None, solo: dict[str, str] | None = None,
+                  video_only: bool = False) -> tuple[list[str], str]:
+    """`solo`: id clip -> imaginea lui deja randată (clip_cache); `video_only`: fără sunet, encoderul intermediar
+    (pentru imaginea unui singur clip, vezi clip_cache)."""
+    solo = solo or {}
     ASSETS.set(assets)  # pentru _lut: ce surse sunt HDR
     if not tl.clips:
         raise ValueError("timeline-ul e gol")
@@ -487,15 +519,50 @@ def build_command(tl: Timeline, assets: dict[str, MediaInfo], out_path: str, *,
         n_in += 1
         return n_in - 1
 
-    def hide(tag: str, c: Clip, aid: str, vm, vi: int, t_in: float, src_d: float) -> str:
-        """Sursa clipului cu zonele / fețele ascunse (Clip.privacy), la rezoluția sursei. Întoarce eticheta."""
+    def precrop(c: Clip, vm) -> tuple[int, int, int, int] | None:
+        """Fereastra clipului pe sursă, când din ea rămâne mult mai puțin (16:9 -> 9:16 păstrează ~32%). Tăiată
+        prima, LUT-ul, retușul, claritatea și denoise lucrează doar pe pixelii care se văd: de ~3 ori mai repede."""
+        if tl.fill != "crop" or not vm.width or not vm.height:
+            return None
+        cw, ch, x, y = crop_box(vm.width, vm.height, tl.width, tl.height, c)
+        if cw * ch >= 0.8 * vm.width * vm.height:
+            return None
+        # pe yuv420p crop rotunjește x/y la par: tăiem pe margini pare, cu un pixel în plus unde trebuie, iar
+        # fereastra exactă (x impar) rămâne pentru crop-ul de după LUT, ca înainte (imaginea nu se mută)
+        x0, y0 = x // 2 * 2, y // 2 * 2
+        w, h = min(_even(x + cw - x0 + 1) if x % 2 else cw, vm.width - x0), \
+            min(_even(y + ch - y0 + 1) if y % 2 else ch, vm.height - y0)
+        pc = (w, h, x0, y0, x - x0, y - y0)
+        # garanția: pe fereastră, încadrarea dă exact aceeași bucată din sursă; altfel fără precrop
+        return pc if crop_box(w, h, tl.width, tl.height, cropped(c, vm, pc)[0]) == (cw, ch, x - x0, y - y0) else None
+
+    def cropped(c: Clip, vm, pc):
+        """Clipul și sursa văzute după precrop: fereastra rămasă devine sursa, cu aceeași fereastră exactă."""
+        if not pc:
+            return c, vm
+        w, h, _, _, dx, dy = pc
+        cw, ch, _, _ = crop_box(vm.width, vm.height, tl.width, tl.height, c)
+        # centrul pentru care crop_box pe fereastra (w, h) pune crop-ul exact la (dx, dy)
+        crop = Crop(cx=(dx + cw / 2 + 0.25) / w, cy=(dy + ch / 2 + 0.25) / h)
+        return c.model_copy(update={"crop": crop}), vm.model_copy(update={"width": w, "height": h})
+
+    def hide(tag: str, c: Clip, aid: str, vm, vi: int, t_in: float, src_d: float, pc=None) -> str:
+        """Sursa clipului cu zonele / fețele ascunse (Clip.privacy), la rezoluția sursei (sau a ferestrei `pc` din
+        precrop). Întoarce eticheta."""
         pv = c.privacy
         has_pv = bool(pv and (pv.boxes or pv.faces))
+        cut = f"crop={pc[0]}:{pc[1]}:{pc[2]}:{pc[3]}," if pc else ""
         if not has_pv and not c.retouch and not c.denoise and not c.sharpen:
-            return f"[{vi}:v]"
-        sw, sh = vm.width, vm.height
+            if not pc:
+                return f"[{vi}:v]"
+            filters.append(f"[{vi}:v]{cut[:-1]}[hs{tag}]")
+            return f"[hs{tag}]"
+        fw, fh = vm.width, vm.height          # cadrul întreg: de el depind tăriile (blur, netezire)
+        sw, sh = (pc[0], pc[1]) if pc else (fw, fh)
+        ox, oy = (pc[2], pc[3]) if pc else (0, 0)
+        mfit = f"scale={fw}:{fh},{cut[:-1]}" if pc else f"scale={sw}:{sh}"  # măștile: aceeași fereastră
         cur = f"hs{tag}"
-        filters.append(f"[{vi}:v]setpts=PTS-STARTPTS,format=yuv420p[{cur}]")
+        filters.append(f"[{vi}:v]setpts=PTS-STARTPTS,{cut}format=yuv420p[{cur}]")
         if c.denoise:  # întâi zgomotul (altfel netezirea și claritatea îl amplifică)
             dn = {"light": "hqdn3d=2:1.5:3:2.5", "medium": "hqdn3d=4:3:6:4.5",
                   "strong": "nlmeans=s=3.5:p=7:r=11"}[c.denoise]
@@ -505,15 +572,18 @@ def build_command(tl: Timeline, assets: dict[str, MediaInfo], out_path: str, *,
             if aid not in tl.skin_masks or not os.path.exists(tl.skin_masks[aid]):
                 raise ValueError(f"lipsește masca fețelor pentru {aid}: rulează retouch pe {c.id}")
             mi = add_input(os.path.abspath(tl.skin_masks[aid]), t_in, src_d)
-            sig = max(2.0, min(sw, sh) * 0.008)
+            sig = max(2.0, min(fw, fh) * 0.008)
             filters.append(f"[{cur}]split[rk{tag}][rb{tag}]")
             sr = f"sigmaR={0.06 + 0.08 * c.retouch:.3f}"
-            if sw * sh > 1280 * 720:  # la jumătate de rezoluție bilateral e mult mai ieftin, iar pe piele nu se vede diferența
+            if fw * fh > 1280 * 720:  # la jumătate de rezoluție bilateral e mult mai ieftin, iar pe piele nu se vede diferența
                 filters.append(f"[rb{tag}]scale={sw // 4 * 2}:{sh // 4 * 2}:flags=area,bilateral=sigmaS={sig / 2:.1f}:{sr},"
                                f"scale={sw}:{sh}:flags=bicubic[rbb{tag}]")
             else:
                 filters.append(f"[rb{tag}]bilateral=sigmaS={sig:.1f}:{sr}[rbb{tag}]")
-            filters.append(f"[{mi}:v]setpts=PTS-STARTPTS,scale={sw}:{sh},format=gray,"
+            # masca pielii e mică și moale (320x180): o tăiem la rezoluția ei, nu după ce o mărim la cadrul întreg
+            skin = (f"crop=iw*{sw / fw:.6f}:ih*{sh / fh:.6f}:iw*{ox / fw:.6f}:ih*{oy / fh:.6f},scale={sw}:{sh}"
+                    if pc else mfit)
+            filters.append(f"[{mi}:v]setpts=PTS-STARTPTS,{skin},format=gray,"
                            f"lut=y='val*{min(max(c.retouch, 0), 1) * 0.85:.3f}'[rm{tag}]")
             filters.append(f"[rbb{tag}][rm{tag}]alphamerge[ra{tag}]")
             filters.append(f"[rk{tag}][ra{tag}]overlay=format=auto[rf{tag}]")
@@ -528,20 +598,25 @@ def build_command(tl: Timeline, assets: dict[str, MediaInfo], out_path: str, *,
                 return f"scale={max(2, w // 16)}:{max(2, h // 16)}:flags=area,scale={w}:{h}:flags=neighbor"
         else:
             def hid(w, h):
-                return f"gblur=sigma={max(6.0, min(w, h) * 0.12 if w < sw else min(sw, sh) * 0.03):.1f}"
+                return f"gblur=sigma={max(6.0, min(w, h) * 0.12 if w < sw else min(fw, fh) * 0.03):.1f}"
         if pv.faces:
             if aid not in tl.face_masks or not os.path.exists(tl.face_masks[aid]):
                 raise ValueError(f"lipsește masca fețelor pentru {aid}: rulează blur_faces pe {c.id}")
             mi = add_input(os.path.abspath(tl.face_masks[aid]), t_in, src_d)
             filters.append(f"[{cur}]split[hk{tag}][hb{tag}]")
             filters.append(f"[hb{tag}]{hid(sw, sh)}[hbb{tag}]")
-            filters.append(f"[{mi}:v]setpts=PTS-STARTPTS,scale={sw}:{sh},format=gray[hm{tag}]")
+            filters.append(f"[{mi}:v]setpts=PTS-STARTPTS,{mfit},format=gray[hm{tag}]")
             filters.append(f"[hbb{tag}][hm{tag}]alphamerge[ha{tag}]")
             filters.append(f"[hk{tag}][ha{tag}]overlay=format=auto[hf{tag}]")
             cur = f"hf{tag}"
         for j, b in enumerate(pv.boxes):
-            w, h = max(2, int(b.w * sw) // 2 * 2), max(2, int(b.h * sh) // 2 * 2)
-            x, y = min(int(b.x * sw), sw - w), min(int(b.y * sh), sh - h)
+            # zona e dată pe cadrul întreg; după precrop rămâne doar partea ei din fereastră
+            x0, y0 = max(b.x * fw - ox, 0), max(b.y * fh - oy, 0)
+            x1, y1 = min((b.x + b.w) * fw - ox, sw), min((b.y + b.h) * fh - oy, sh)
+            if x1 - x0 < 2 or y1 - y0 < 2:
+                continue
+            w, h = max(2, int(x1 - x0) // 2 * 2), max(2, int(y1 - y0) // 2 * 2)
+            x, y = min(int(x0), sw - w), min(int(y0), sh - h)
             filters.append(f"[{cur}]split[hx{tag}_{j}][hy{tag}_{j}]")
             filters.append(f"[hy{tag}_{j}]crop={w}:{h}:{x}:{y},{hid(w, h)}[hz{tag}_{j}]")
             filters.append(f"[hx{tag}_{j}][hz{tag}_{j}]overlay={x}:{y}[hb{tag}_{j}]")
@@ -563,7 +638,11 @@ def build_command(tl: Timeline, assets: dict[str, MediaInfo], out_path: str, *,
         hold = f",tpad=stop_mode=clone:stop_duration={c.freeze:.3f}" if c.freeze > 0 else ""
         tail = f"setsar=1,fps={tl.fps:g}{hold},format=yuv420p,settb=AVTB[v{k}]"
         vi = None
-        if c.split:  # două unghiuri în același cadru: sus/jos sau stânga/dreapta
+        if c.id in solo:  # imaginea clipului e deja randată (cache pe clip): doar o citim
+            ii = add_input(solo[c.id])
+            filters.append(f"[{ii}:v]setpts=PTS-STARTPTS{f',scale={W}:{H}' if preview else ''},setsar=1,"
+                           f"fps={tl.fps:g},format=yuv420p,settb=AVTB[v{k}]")
+        elif c.split:  # două unghiuri în același cadru: sus/jos sau stânga/dreapta
             sp = c.split
             pw, ph = (W, _even(H / 2)) if sp.mode == "stack" else (_even(W / 2), H)
             lw, lh = (tl.width, tl.height / 2) if sp.mode == "stack" else (tl.width / 2, tl.height)
@@ -581,14 +660,17 @@ def build_command(tl: Timeline, assets: dict[str, MediaInfo], out_path: str, *,
             vm = assets[aid]
             t_in = tl.angle_time(c, aid, c.src_in)
             vi = add_input(media_path(tl, aid, vm), t_in, src_d)
-            src = hide(str(k), c, aid, vm, vi, t_in, src_d)
+            pc = precrop(c, vm)
+            src = hide(str(k), c, aid, vm, vi, t_in, src_d, pc)
+            fc, fvm = cropped(c, vm, pc)
+            mcut = f"crop={pc[0]}:{pc[1]}:{pc[2]}:{pc[3]}," if pc else ""
             if c.bg:  # persoana decupată (masca din segment.py) peste fundalul ales
                 if aid not in tl.mattes or not os.path.exists(tl.mattes[aid]):
                     raise ValueError(f"lipsește masca persoanei pentru {aid}: rulează background pe {c.id}")
                 mi = add_input(os.path.abspath(tl.mattes[aid]), t_in, src_d)
-                frame = _frame(tl, c, vm, W, H)
-                filters.append(f"{src}{speed}{_lut(tl, aid)}{frame},setsar=1,fps={tl.fps:g},format=yuv420p[fg{k}]")
-                filters.append(f"[{mi}:v]{speed}scale={vm.width}:{vm.height},{frame},fps={tl.fps:g},format=gray[mk{k}]")
+                frame = _frame(tl, fc, fvm, W, H)
+                filters.append(f"{src}{speed}{_lut(tl, aid)}{_frame(tl, fc, fvm, W, H, 'yuv420p')},setsar=1,fps={tl.fps:g},format=yuv420p[fg{k}]")
+                filters.append(f"[{mi}:v]{speed}scale={vm.width}:{vm.height},{mcut}{frame},fps={tl.fps:g},format=gray[mk{k}]")
                 if c.bg.mode in ("blur", "bw", "dim"):
                     look = {"blur": f"gblur=sigma={min(W, H) * 0.03:.1f}",
                             "bw": "hue=s=0,eq=contrast=1.08",
@@ -647,7 +729,7 @@ def build_command(tl: Timeline, assets: dict[str, MediaInfo], out_path: str, *,
                 filters.append(f"[bfb{k}]scale={W}:{H}:force_original_aspect_ratio=decrease[bff{k}]")
                 filters.append(f"[bfg{k}][bff{k}]overlay=(W-w)/2:(H-h)/2{_zoom_anim(c, W, H)}{_fx(c, W, H, tl.fps, media)},{tail}")
             else:
-                filters.append(f"{src}{speed}{fit_filter(tl, c, vm, W, H, media)},{tail}")
+                filters.append(f"{src}{speed}{fit_filter(tl, fc, fvm, W, H, media)},{tail}")
         # sunetul vine mereu din c.asset (sursa de timp); cu alt unghi, e o intrare separată
         if m.has_audio:
             ai = f"{vi}:a" if vi is not None and not c.angle else \
@@ -764,13 +846,16 @@ def build_command(tl: Timeline, assets: dict[str, MediaInfo], out_path: str, *,
 
     # Straturile din spatele persoanei (blocuri de motion și grafice cu behind) se pun direct peste imagine, apoi
     # persoana decupată (masca din segment.py) se pune DIN NOU peste ele: textul pare în spatele ei.
-    mframes = list(motion_frames(tl, assets, W, H)) if tl.motion else []
+    prerender_frames(tl, assets)
+    FW, FH = tl.width, tl.height  # cadrele din Chromium: mereu la rezoluția timeline-ului (cache comun)
+    shrink = f",scale={W}:{H}" if (W, H) != (FW, FH) else ""
+    mframes = list(motion_frames(tl, assets, FW, FH)) if tl.motion else []
 
     def motion_layer(items):
         nonlocal vlabel
         for k, (mv, frames, _layer) in items:  # cadre PNG cu alfa (randate o dată, în cache)
             mi = add_input(os.path.join(frames, "%05d.png"), pre=["-framerate", f"{tl.fps:g}", "-start_number", "0"])
-            filters.append(f"[{mi}:v]format=rgba,setpts=PTS-STARTPTS+{mv.start:.3f}/TB[mo{k}]")
+            filters.append(f"[{mi}:v]format=rgba{shrink},setpts=PTS-STARTPTS+{mv.start:.3f}/TB[mo{k}]")
             filters.append(f"[{vlabel}][mo{k}]overlay=format=auto:eof_action=pass:"
                            f"enable='between(t,{mv.start:.3f},{mv.end - 0.001:.3f})'[vm{k}]")
             vlabel = f"vm{k}"
@@ -799,14 +884,24 @@ def build_command(tl: Timeline, assets: dict[str, MediaInfo], out_path: str, *,
             vm = assets[aid]
             t_in = tl.angle_time(c, aid, c.src_in)
             src_d = c.src_out - c.src_in
-            pi = add_input(media_path(tl, aid, vm), t_in, src_d)
-            psrc = hide(f"p{k}", c, aid, vm, pi, t_in, src_d)
+            pc = precrop(c, vm)
             mi = add_input(os.path.abspath(tl.mattes[aid]), t_in, src_d)
             speed = _setpts(c)
-            frame = _frame(tl, c, vm, W, H)
+            fc, fvm = cropped(c, vm, pc)
+            frame = _frame(tl, fc, fvm, W, H)
+            mcut = f"crop={pc[0]}:{pc[1]}:{pc[2]}:{pc[3]}," if pc else ""
             sil = ",lutrgb=r=0:g=0:b=0" if c.bg and c.bg.mode == "silhouette" else ""
-            filters.append(f"{psrc}{speed}{_lut(tl, aid)}{frame},setsar=1,fps={tl.fps:g},format=yuv420p{sil}[pf{k}]")
-            filters.append(f"[{mi}:v]{speed}scale={vm.width}:{vm.height},{frame},fps={tl.fps:g},format=gray[pm{k}]")
+            if c.id in solo and not c.fx and not c.nodes and not c.bg:
+                # imaginea clipului din cache e exact persoana de aici (retușată, cu LUT, încadrată): n-o refacem
+                pi = add_input(solo[c.id])
+                filters.append(f"[{pi}:v]setpts=PTS-STARTPTS{f',scale={W}:{H}' if preview else ''},setsar=1,"
+                               f"fps={tl.fps:g},format=yuv420p{sil}[pf{k}]")
+            else:
+                pi = add_input(media_path(tl, aid, vm), t_in, src_d)
+                psrc = hide(f"p{k}", c, aid, vm, pi, t_in, src_d, pc)
+                filters.append(f"{psrc}{speed}{_lut(tl, aid)}{_frame(tl, fc, fvm, W, H, 'yuv420p')},setsar=1,"
+                               f"fps={tl.fps:g},format=yuv420p{sil}[pf{k}]")
+            filters.append(f"[{mi}:v]{speed}scale={vm.width}:{vm.height},{mcut}{frame},fps={tl.fps:g},format=gray[pm{k}]")
             xf, _ = subject_xform(c, W, H, tl.fps)  # aceeași mutare ca în imagine
             filters.append(f"[pf{k}][pm{k}]alphamerge{',' + xf if xf else ''},setpts=PTS+{s:.3f}/TB[pa{k}]")
             # doar cât se vede ceva în spate și NU în ferestrele de tranziție (acolo imaginea e amestecul a două
@@ -828,9 +923,9 @@ def build_command(tl: Timeline, assets: dict[str, MediaInfo], out_path: str, *,
 
     motion_caps = tl.caption_engine == "motion" and bool(tl.captions)
     if motion_caps:  # subtitrări prin motorul de motion: o frază = un set de cadre (cache pe frază)
-        for k, (cap, frames) in enumerate(caption_frames(tl, W, H)):
+        for k, (cap, frames) in enumerate(caption_frames(tl, FW, FH)):
             ci = add_input(os.path.join(frames, "%05d.png"), pre=["-framerate", f"{tl.fps:g}", "-start_number", "0"])
-            filters.append(f"[{ci}:v]format=rgba,setpts=PTS-STARTPTS+{cap.start:.3f}/TB[cp{k}]")
+            filters.append(f"[{ci}:v]format=rgba{shrink},setpts=PTS-STARTPTS+{cap.start:.3f}/TB[cp{k}]")
             filters.append(f"[{vlabel}][cp{k}]overlay=format=auto:eof_action=pass:"
                            f"enable='between(t,{cap.start:.3f},{cap.end - 0.001:.3f})'[vcp{k}]")
             vlabel = f"vcp{k}"
@@ -885,7 +980,9 @@ def build_command(tl: Timeline, assets: dict[str, MediaInfo], out_path: str, *,
         alabel = "asfx"
     silent = not tl.music and not sfx and not nar and all(
         c.volume_db <= -90 or not assets[c.asset].has_audio for c in tl.clips)
-    if silent:  # loudnorm pe liniște totală dă NaN și encoderul AAC refuză fișierul
+    if video_only:
+        filters.append(f"[{alabel}]anullsink")
+    elif silent:  # loudnorm pe liniște totală dă NaN și encoderul AAC refuză fișierul
         filters.append(f"[{alabel}]anull[aout]")
     else:
         filters.append(f"[{alabel}]loudnorm=I={tl.loudness_lufs:g}:TP=-1.5:LRA=11,aresample=48000[aout]")
@@ -912,20 +1009,112 @@ def build_command(tl: Timeline, assets: dict[str, MediaInfo], out_path: str, *,
         vlabel = "vzout"
 
     enc = ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "30"] if preview else encoder_args()
+    if video_only:
+        enc = INTERMEDIATE
     pix = ["-pix_fmt", "yuv420p"]
     if enc and enc[0] == "@vaapi":  # VAAPI: cadrele se urcă pe GPU la final, encoderul lucrează acolo
         args = ["-y", "-vaapi_device", os.environ.get("VEDIT_VAAPI_DEVICE", "/dev/dri/renderD128"), *args[1:]]
         filters.append(f"[{vlabel}]format=nv12,hwupload[venc]")
         vlabel, enc, pix = "venc", enc[1:], []
-    args += ["-filter_complex", ";".join(filters), "-map", f"[{vlabel}]", "-map", "[aout]"]
+    args += ["-filter_complex", ";".join(filters), "-map", f"[{vlabel}]"]
+    if video_only:
+        return args + enc + [*pix, "-t", f"{tl.duration:.3f}", os.path.abspath(out_path)], workdir
+    args += ["-map", "[aout]"]
     args += enc
     args += [*pix, "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
              "-t", f"{tl.duration:.3f}", os.path.abspath(out_path)]
     return args, workdir
 
 
-# Encodere hardware, cu calitate apropiată de libx264 crf 19. VEDIT_ENCODER: libx264 (implicit), auto (cel mai rapid
-# care chiar merge pe mașina asta), videotoolbox (Mac), qsv / vaapi (Intel, AMD), nvenc (NVIDIA).
+# Imaginea unui clip ținută în cache între randări: practic fără pierderi (crf 10), rapid de scris și de citit.
+INTERMEDIATE = ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "10"]
+# Ce face scumpă imaginea unui clip; clipurile fără ele se citesc direct din sursă (cache-ul n-ar câștiga nimic).
+_SOLO_FIELDS = ("captions", "texts", "music", "narration", "visualizer", "broll", "graphics", "motion", "sfx",
+                "beat_fx", "chapters", "brand")
+
+
+def _heavy(tl: Timeline, c: Clip, assets: dict[str, MediaInfo]) -> bool:
+    aid = c.angle or c.asset
+    pv = c.privacy
+    return bool(c.retouch or c.denoise or c.sharpen or (pv and (pv.boxes or pv.faces)) or c.bg or c.nodes
+                or c.split or tl.grades.get(aid) or (aid in assets and assets[aid].hdr))
+
+
+def _solo_timeline(tl: Timeline, c: Clip) -> Timeline:
+    """Timeline-ul cu un singur clip, fără nimic peste el: exact imaginea [v{k}] din montajul întreg."""
+    upd = {f: Timeline.model_fields[f].get_default(call_default_factory=True) for f in _SOLO_FIELDS}
+    return tl.model_copy(update={**upd, "clips": [c.model_copy(update={"transition": None})]})
+
+
+def clip_cache(tl: Timeline, assets: dict[str, MediaInfo]) -> dict[str, str]:
+    """Smart render: imaginea fiecărui clip scump (retuș, LUT, denoise, fundal, HDR...) se randează o dată, separat
+    și în paralel cu celelalte clipuri, și se ține în VEDIT_HOME/.clips. Montajul o citește de acolo, deci când se
+    schimbă doar ce e peste imagine (subtitrări, motion, muzică, sfx, B-roll) partea scumpă nu se mai reface.
+    Cheia = comanda ffmpeg a clipului + fișierele ei (cale, mărime, mtime). VEDIT_CLIP_CACHE=0 îl oprește."""
+    if os.environ.get("VEDIT_CLIP_CACHE", "1") == "0":
+        return {}
+    import hashlib
+    import shutil
+    from concurrent.futures import ThreadPoolExecutor
+    from pathlib import Path
+
+    root = Path(os.environ.get("VEDIT_HOME", "./vedit_projects")).resolve() / ".clips"
+    frame = 1.0 / max(tl.fps, 1.0)
+    todo, out = [], {}
+    for c in tl.clips:
+        if c.duration < frame or not _heavy(tl, c, assets):
+            continue
+        wd = tempfile.mkdtemp(prefix="vedit_clip_")
+        args, _ = build_command(_solo_timeline(tl, c), assets, os.path.join(wd, "out.mp4"), workdir=wd,
+                                video_only=True)
+        h = hashlib.sha1(json.dumps([a.replace(wd, "<wd>") for a in args[:-1]]).encode())
+        fc = args[args.index("-filter_complex") + 1]
+        files = [a for i, a in enumerate(args[:-1]) if i and args[i - 1] == "-i"]
+        files += [f.replace(r"\'", "'") for f in re.findall(r"file='((?:[^'\\]|\\.)*)'", fc)]  # LUT-uri
+        for f in files:
+            if os.path.isfile(f):
+                st = os.stat(f)
+                h.update(f"{f}|{st.st_size}|{st.st_mtime_ns}".encode())
+        dst = root / f"{h.hexdigest()[:20]}.mp4"
+        out[c.id] = str(dst)
+        if dst.exists():
+            os.utime(dst)
+            shutil.rmtree(wd, ignore_errors=True)
+        else:
+            todo.append((args, wd, dst))
+
+    def make(job):
+        args, wd, dst = job
+        try:
+            run(args, cwd=wd, timeout=max(300.0, float(args[args.index("-t") + 1]) * 40))
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            os.replace(os.path.join(wd, "out.mp4"), dst)
+        finally:
+            shutil.rmtree(wd, ignore_errors=True)
+
+    if todo:
+        # câteva clipuri deodată: un singur ffmpeg nu umple procesorul (lanțul de filtre al unui clip e serial)
+        with ThreadPoolExecutor(max(1, min(len(todo), (os.cpu_count() or 2) // 4))) as pool:
+            list(pool.map(make, todo))
+        _prune(root)
+    return out
+
+
+def _prune(root) -> None:
+    """Cache-ul de clipuri rămâne sub VEDIT_CLIP_CACHE_GB (implicit 4): pleacă întâi cele nefolosite de mult."""
+    limit = float(os.environ.get("VEDIT_CLIP_CACHE_GB", 4)) * 1e9
+    files = sorted(root.glob("*.mp4"), key=lambda f: f.stat().st_mtime)
+    total = sum(f.stat().st_size for f in files)
+    for f in files:
+        if total <= limit:
+            break
+        total -= f.stat().st_size
+        f.unlink(missing_ok=True)
+
+
+# Encodere hardware, cu calitate apropiată de libx264 crf 19. VEDIT_ENCODER: auto (implicit: cel mai rapid care chiar
+# merge pe mașina asta, altfel libx264), libx264 (compresia cea mai bună, de ~3 ori mai lent), videotoolbox (Mac),
+# qsv / vaapi (Intel, AMD), nvenc (NVIDIA).
 HW_ENCODERS = {
     "videotoolbox": ["-c:v", "h264_videotoolbox", "-q:v", "62", "-profile:v", "high", "-allow_sw", "1"],
     "nvenc": ["-c:v", "h264_nvenc", "-preset", "p5", "-rc", "vbr", "-cq", "21", "-b:v", "0", "-profile:v", "high"],
@@ -960,7 +1149,7 @@ def _hw_works(name: str) -> bool:
 
 
 def encoder_args() -> list[str]:
-    choice = os.environ.get("VEDIT_ENCODER", "libx264").lower()
+    choice = os.environ.get("VEDIT_ENCODER", "auto").lower()
     if choice in HW_ENCODERS:
         if _hw_works(choice):
             return HW_ENCODERS[choice]
@@ -976,7 +1165,9 @@ def encoder_args() -> list[str]:
 
 
 def render(tl: Timeline, assets: dict[str, MediaInfo], out_path: str, preview: bool = False) -> str:
-    args, workdir = build_command(tl, assets, out_path, preview=preview)
+    ASSETS.set(assets)
+    solo = clip_cache(tl, assets)
+    args, workdir = build_command(tl, assets, out_path, preview=preview, solo=solo)
     # plafon generos: de ~40x durata (surse 4K, multe straturi), minim 5 min; VEDIT_RENDER_TIMEOUT îl suprascrie
     limit = float(os.environ.get("VEDIT_RENDER_TIMEOUT", 0)) or max(300.0, tl.output_duration * 40)
     run(args, cwd=workdir, timeout=limit)

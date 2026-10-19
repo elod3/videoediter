@@ -86,7 +86,15 @@ Un singur agent + skills bune bate 5 agenți prost coordonați. Adaugă roluri d
 
 - Transcriere: gratis local (faster-whisper pe GPU) sau câțiva cenți prin API.
 - LLM: transcriptul compact ≈ 1.5k cuvinte ≈ 3-4k tokeni; un job complet ≈ 20-60k tokeni în total.
-- Render: CPU, 1-3 min pentru 60s 1080p cu `preset medium`. Folosește preview 540p pentru iterații.
+- Render: un reel de 33 s, 9:16 din sursă 1080p, cu retuș, LUT, 5 blocuri de motion și 27 de subtitrări de creator
+  (i5-1235U, oct 2026): prima randare ~50 s, re-randarea după o schimbare de subtitrări / motion / muzică ~11 s
+  (VAAPI) sau ~30 s (libx264), preview ~15 s. De unde vine viteza:
+  - **precrop**: fereastra 9:16 se taie din sursă înainte de LUT / retuș / claritate / denoise (≈ o treime din pixeli);
+  - **cache pe clip** (`render.clip_cache`, `VEDIT_HOME/.clips`): imaginea clipurilor scumpe se randează o dată,
+    în paralel; montajul o citește de acolo până se schimbă clipul;
+  - **cadrele din Chromium în paralel** (`motion.render_many`): câteva procese, refolosite pentru toate blocurile și
+    subtitrările, fără vsync; mereu la rezoluția timeline-ului, deci preview-ul și finalul au același cache;
+  - **encoder hardware** implicit (`VEDIT_ENCODER=auto`), cu întoarcere la libx264 unde nu există.
 
 Prețul pe credit trebuie să acopere asta de 3-5x.
 

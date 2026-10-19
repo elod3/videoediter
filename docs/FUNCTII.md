@@ -187,7 +187,7 @@ capitole care se descifrează, card 3D cu poză, cursor care apasă pe CTA.
 
 | Funcție | Ce face |
 |---|---|
-| Preview și final (`render`) | preview rapid 540p (gratuit), final la rezoluție întreagă; encoder hardware cu `VEDIT_ENCODER=auto` (VideoToolbox pe Mac, VAAPI / Quick Sync pe Intel, NVENC) |
+| Preview și final (`render`) | preview rapid 540p (gratuit), final la rezoluție întreagă; encoder hardware implicit (VideoToolbox pe Mac, VAAPI / Quick Sync pe Intel, NVENC; altfel libx264). Smart render: clipurile scumpe (retuș, LUT, fundal) se randează o dată și se refolosesc, iar subtitrările și blocurile de motion se randează în paralel, cu cache comun între preview și final. Re-randarea după o schimbare de text / motion / muzică ține câteva secunde |
 | Toate platformele odată (`export_all`) | ex. reels + shorts + tiktok dintr-un apel |
 | Variante de hook (`hook_variants`) | 2-4 versiuni cu alt început, pentru Trial Reels / A-B |
 | Preseturi de platformă (`export_preset`) | 7: TikTok, Reels, Shorts, YouTube, feed Instagram, LinkedIn, X, cu formatul și durata maximă a fiecăreia |
