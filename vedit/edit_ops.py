@@ -195,27 +195,54 @@ class EditOps:
             tl.stabilized[aid] = str(out.resolve())
         return f"{aid}: stabilizat (smoothing {smoothing}); marginile se decupează ușor (optzoom)"
 
-    def _matte(self, aid: str, until: float, keep: str = "subject") -> str:
-        """Masca persoanei pentru asset, calculată până la secunda `until` (refolosită dacă acoperă deja).
-        keep: subject (omul + scaunul / obiectele lui) sau person (doar omul; cu RVM)."""
-        from .probe import probe
-        from .segment import backend, matte_video
+    def _matte(self, aid: str, spans: list[tuple[float, float]], keep: str = "subject") -> str:
+        """Masca persoanei pentru asset, doar pe intervalele `spans` din sursă (bucăți de 10 s refolosite; restul
+        rămâne negru). keep: subject (omul + scaunul / obiectele lui) sau person (doar omul; cu RVM)."""
+        from .segment import backend, matte_spans, matte_video
 
         m = self._asset(aid)
         # motorul în nume: o mască MODNet veche nu se refolosește când decupăm cu RVM (și invers)
         out = self.dir / "cache" / (f"{aid}.matte.mp4" if backend() == "modnet" else f"{aid}.matte-rvm-{keep}.mp4")
-        still = (self.s.meta.get(aid) or {}).get("source") == "image"
-        if out.exists() and (still or probe(str(out)).duration >= min(until, m.duration) - 0.15):
+        if (self.s.meta.get(aid) or {}).get("source") == "image":  # poză: o mască, repetată cât clipul
+            if not out.exists():
+                matte_video(os.path.abspath(m.path), str(out), m.width, m.height, still=m.duration, keep=keep)
             return str(out.resolve())
-        need = m.duration if still else min(m.duration, until + 5.0)  # puțină rezervă pentru ajustări
-        matte_video(os.path.abspath(m.path), str(out), m.width, m.height, until=None if still else need,
-                    still=m.duration if still else 0.0, keep=keep)
+        # fără rezervă: un trim care iese din bucățile calculate e completat la randare (ensure_mattes)
+        matte_spans(os.path.abspath(m.path), str(out), m.width, m.height, m.duration, spans, keep=keep)
         return str(out.resolve())
+
+    def _matte_spans(self, tl, clips) -> dict[str, list[tuple[float, float]]]:
+        """Intervalele din sursă (pe asset-ul afișat) ale clipurilor date."""
+        need: dict[str, list[tuple[float, float]]] = {}
+        for c in clips:
+            va = c.angle or c.asset
+            need.setdefault(va, []).append((tl.angle_time(c, va, c.src_in), tl.angle_time(c, va, c.src_out)))
+        return need
+
+    def ensure_mattes(self) -> int:
+        """Înainte de randare: măștile persoanei acoperă toate clipurile care le folosesc (un clip adăugat / mutat
+        după `background` ar ieși altfel fără persoană). Calculează doar bucățile lipsă; întoarce câte asset-uri."""
+        tl = self.tl
+        if not tl.mattes:
+            return 0
+        behind = [(m.start, m.end) for m in tl.motion if m.behind] + [(g.start, g.end) for g in tl.graphics if g.behind]
+        users = [c for c, s in zip(tl.clips, tl.starts()) if not c.split and (c.angle or c.asset) in tl.mattes and (
+            c.bg or any(a < s + c.duration and b > s for a, b in behind))]
+        n = 0
+        for aid, spans in self._matte_spans(tl, users).items():
+            keep = next((c.bg.matte for c in users if c.bg and (c.angle or c.asset) == aid), "subject")
+            path = self._matte(aid, spans, keep)
+            if os.path.abspath(tl.mattes[aid]) != path:
+                with self.edit() as t:
+                    t.mattes[aid] = path
+            n += 1
+        return n
 
     def background(self, clip_ids: str, mode: str = "blur", value: str = "", scale: float = 1.0, x: float = 0.5,
                    y: float = 1.0, move: float = 0.0, matte: str = "subject") -> str:
         """Fundalul din spatele persoanei, fără green screen: blur (portret), color (#RRGGBB), asset (poză / clip
-        de fundal), none (original). Prima dată calculează masca persoanei (durează ~1-3x lungimea clipului)."""
+        de fundal), none (original). Prima dată calculează masca persoanei, doar pe bucățile de sursă folosite
+        (~3x durata lor pe un laptop; refolosită apoi)."""
         from .captions import norm_hex
         from .timeline import Background
 
@@ -241,15 +268,12 @@ class EditOps:
             raise ValueError("fundalul nu merge pe clipuri split-screen")
         mattes = {}
         if mode != "none":
-            need: dict[str, float] = {}
-            for c in self.tl.clips:  # masca trebuie să acopere toate clipurile cu fundal (vechi și noi)
-                if c.id in ids or c.bg:
-                    va = c.angle or c.asset
-                    need[va] = max(need.get(va, 0.0), self.tl.angle_time(c, va, c.src_out))
-            for aid, until in need.items():
+            # masca trebuie să acopere toate clipurile cu fundal (vechi și noi), doar pe bucățile lor din sursă
+            need = self._matte_spans(self.tl, [c for c in self.tl.clips if c.id in ids or c.bg])
+            for aid, spans in need.items():
                 if not self._asset(aid).has_video:
                     raise ValueError(f"{aid} nu are imagine")
-                mattes[aid] = self._matte(aid, until, matte)
+                mattes[aid] = self._matte(aid, spans, matte)
         feet = {c.id: self._foot_line(c, mattes) for c in clips} if mode != "none" else {}
         with self.edit() as tl:
             tl.mattes.update(mattes)
@@ -327,7 +351,8 @@ class EditOps:
         for c, s in zip(tl.clips, tl.starts()):
             va = c.angle or c.asset
             if not c.split and s < end and s + c.duration > start and self._asset(va).has_video:
-                tl.mattes[va] = self._matte(va, tl.angle_time(c, va, c.src_out), c.bg.matte if c.bg else "subject")
+                # doar bucățile clipului de aici; masca asset-ului le păstrează și pe cele calculate înainte
+                tl.mattes[va] = self._matte(va, self._matte_spans(tl, [c])[va], c.bg.matte if c.bg else "subject")
                 n += 1
         return n
 

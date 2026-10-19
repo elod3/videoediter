@@ -1818,6 +1818,7 @@ class Project(EditOps):
         name = name or ("preview" if preview else "final")
         if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", name):
             raise ValueError("nume render: doar litere, cifre, _ și -")
+        self.ensure_mattes()  # clipuri noi pe un asset cu mască: doar bucățile lor lipsă
         self._check_brand_files()
         out = self.dir / "renders" / f"{name}.mp4"
         # randăm într-un fișier temporar și îl mutăm la final: nimeni nu vede un mp4 pe jumătate scris

@@ -156,3 +156,71 @@ def test_preview_and_final_share_motion_frames(vhome, talking_video):
     assert len(dirs) == 1
     p.render(preview=False)                           # finalul nu mai randează nimic în Chromium
     assert sorted(d.name for d in frames.iterdir() if (d / ".done").exists()) == dirs
+
+
+# ---------------- masca persoanei pe bucăți (doar unde e nevoie) ----------------
+class _FakeMatter:
+    """În locul rețelelor: masca = alb peste tot unde s-a calculat (logica bucăților, fără modele descărcate)."""
+    calls = 0
+
+    def __init__(self, width, height, keep, fps, size):
+        self.mw, self.mh, self.fps, self.tag = 64, 36, 10.0, f"fake-{keep}"
+
+    def reset(self):
+        pass
+
+    def __call__(self, img):
+        _FakeMatter.calls += 1
+        return np.full((self.mh, self.mw), 255, np.uint8)
+
+
+def _mask_frames(path):
+    from vedit.ff import ffmpeg_bin
+    import subprocess
+
+    raw = subprocess.run([ffmpeg_bin(), "-v", "error", "-i", path, "-f", "rawvideo", "-pix_fmt", "gray", "-"],
+                         capture_output=True).stdout
+    return np.frombuffer(raw, np.uint8).reshape(-1, 36, 64)
+
+
+@pytest.fixture
+def fake_matte(monkeypatch):
+    from vedit import segment
+
+    monkeypatch.setattr(segment, "_Matter", _FakeMatter)
+    monkeypatch.setattr(segment, "CHUNK", 2.0)
+    monkeypatch.setattr(segment, "PREROLL", 0.5)
+    _FakeMatter.calls = 0
+    return segment
+
+
+def test_matte_only_where_needed_and_aligned(tmp_path, talking_video, fake_matte):
+    out = str(tmp_path / "a0.matte.mp4")
+    assert fake_matte.matte_spans(talking_video, out, 640, 360, 8.0, [(4.2, 5.1)])
+    fr = _mask_frames(out)
+    assert len(fr) == 60                                    # bucățile 0..2 (6 s la 10 fps), aliniate cu sursa
+    assert fr[:40].max() == 0 and fr[40:].min() > 200       # 0-4 s negru (necerut), 4-6 s masca
+    assert _FakeMatter.calls == 25                          # 20 de cadre + 5 de încălzire, nu 60
+    assert not fake_matte.matte_spans(talking_video, out, 640, 360, 8.0, [(4.5, 5.0)])  # deja acoperit
+    _FakeMatter.calls = 0
+    assert fake_matte.matte_spans(talking_video, out, 640, 360, 8.0, [(0.5, 1.0)])     # doar bucata 0
+    assert _FakeMatter.calls == 20
+    fr = _mask_frames(out)
+    assert fr[:20].min() > 200 and fr[20:40].max() == 0 and fr[40:].min() > 200
+
+
+def test_render_completes_the_matte_for_new_clips(vhome, talking_video, fake_matte):
+    p = Project("mt")
+    p.add_asset(talking_video)
+    p.add_clip("a0", 0.5, 1.5)
+    _vertical(p)
+    p.background("all", "dim")
+    path = p.tl.mattes["a0"]
+    assert len(_mask_frames(path)) == 20                    # doar bucata 0
+    p.add_clip("a0", 6.2, 7.0)                              # un clip nou, dintr-o parte fără mască
+    with p.edit() as tl:
+        tl.clips[-1].bg = tl.clips[0].bg
+    r = p.render(preview=True)
+    fr = _mask_frames(p.tl.mattes["a0"])
+    assert len(fr) == 80 and fr[60:].min() > 200            # randarea a calculat bucata 3, cu masca
+    assert abs(r["duration"] - 1.8) < 0.05
