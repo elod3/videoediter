@@ -20,7 +20,7 @@ BLOCK_HELP: dict[str, dict] = {
     "headline": {
         "help": "titlu care apare cuvânt cu cuvânt din blur; cuvintele din highlight primesc marker/linie/culoare",
         "params": {"text": "str*", "kicker": "str", "sub": "str", "highlight": "list", "mark": "marker|line|color",
-                   "position": "top|center|bottom", "align": "left|center", "shade": "bool", "size": "num"},
+                   "position": "top|center|bottom", "align": "left|center", "shade": "bool", "size": "num", "accent_to": "str", "accent_at": "num"},
         "dur": (1.5, 5),
     },
     "stat": {
@@ -83,7 +83,7 @@ BLOCK_HELP: dict[str, dict] = {
     "kinetic": {
         "help": "text cinetic mare, fără casetă: literă cu literă din blur; cuvintele din italic în serif italic (accent)",
         "params": {"text": "str*", "italic": "list", "kicker": "str", "small": "str", "position": "top|center|bottom",
-                   "align": "left|center", "size": "num"},
+                   "align": "left|center", "size": "num", "accent_to": "str", "accent_at": "num"},
         "dur": (1.2, 4),
     },
     "map": {
@@ -108,9 +108,10 @@ BLOCK_HELP: dict[str, dict] = {
     },
     "stack_title": {
         "help": "tipografie de reel în 3 registre: rând mic sans (top) + CUVÂNT uriaș condensat (word) + scris de mână "
-                "în accent (accent) + rând mic (bottom); cu behind=true capul acoperă cuvântul. Pe cuvântul-cheie al frazei",
-        "params": {"word": "str*", "top": "str", "accent": "str", "bottom": "str", "reveal": "blur|pixel|slide|mask",
-                   "tone": "ink|accent|dark", "font": "condensed|heavy", "position": "top|center|bottom", "size": "num"},
+                "în accent (accent) + rând mic (bottom); cu behind=true capul acoperă cuvântul. Pe cuvântul-cheie al frazei; "
+                "reveal glow = lamă cu muchie de lumină în accent; accent_to (#RRGGBB) + accent_at = accentul se schimbă în bloc",
+        "params": {"word": "str*", "top": "str", "accent": "str", "bottom": "str", "reveal": "blur|pixel|slide|mask|glow",
+                   "tone": "ink|accent|dark", "font": "condensed|heavy", "position": "top|center|bottom", "size": "num", "accent_to": "str", "accent_at": "num"},
         "dur": (1.2, 4), "front": True,
     },
     "orbit_words": {
@@ -147,7 +148,7 @@ BLOCK_HELP: dict[str, dict] = {
     "bubble": {
         "help": "balon de chat / gând lângă vorbitor, cu coada spre el, pop cu overshoot; text scurt (o întrebare, o "
                 "replică, „ce mi-a zis clientul”); tone light|accent|dark, think = bule de gând",
-        "params": {"text": "str*", "sub": "str", "side": "left|right", "tone": "light|accent|dark", "think": "bool"},
+        "params": {"text": "str*", "sub": "str", "side": "left|right", "tone": "light|accent|dark", "think": "bool", "accent_to": "str", "accent_at": "num"},
         "dur": (1.5, 5),
     },
     "scene_card": {
@@ -155,6 +156,46 @@ BLOCK_HELP: dict[str, dict] = {
                 "și zboară spre un colț, peste scena nouă; corner tl|tr|bl|br, size 0.25-0.5, exit",
         "params": {"corner": "tl|tr|bl|br", "size": "num", "exit": "bool"},
         "images": ["image"], "dur": (0.8, 4),
+    },
+    "extrude": {
+        "help": "cuvânt-obiect 3D (grosime + material copper|chrome|accent|ink) care se ridică din podea literă cu literă, "
+                "cu reflexie și lumină care alunecă pe față; lay floor = culcat pe podea în perspectivă. Tema clipului, o "
+                "dată; cu behind=true capul îl acoperă",
+        "params": {"word": "str*", "material": "copper|chrome|accent|ink", "lay": "stand|floor", "sub": "str",
+                   "font": "condensed|heavy", "position": "top|center|bottom", "size": "num"},
+        "dur": (1.5, 5),
+    },
+    "light_rays": {
+        "help": "benzi de lumină diagonale, moi, care respiră și alunecă lent (soare prin fereastră); cu behind=true "
+                "stau în spatele persoanei și dau adâncime scenei. tone warm|light|accent, angle (grade), intensity 0.05-0.35",
+        "params": {"angle": "num", "tone": "warm|light|accent", "intensity": "num", "from": "left|right"},
+        "dur": (2, 12),
+    },
+    "particles": {
+        "help": "lumini bokeh la adâncimi diferite (aproape = mari și neclare), care ocolesc fața; mode drift (urcă lent) | "
+                "burst (se împrăștie din x, y) | fly (vin din adânc și trec pe lângă cameră). RAR: un moment de vis / "
+                "reușită / dezvăluire, maxim o dată pe reel",
+        "params": {"mode": "drift|burst|fly", "count": "num", "tone": "light|warm|accent", "x": "num", "y": "num"},
+        "dur": (1, 6),
+    },
+    "comment_reply": {
+        "help": "stickerul „Răspuns pentru @user” (TikTok / Reels): comentariul se tastează, clipul e răspunsul; hook în "
+                "primele 0,5 s. Doar comentarii reale (sau scrise de client)",
+        "params": {"user": "str*", "text": "str*", "label": "str", "position": "top|center|bottom", "side": "left|right"},
+        "dur": (2, 6),
+    },
+    "review": {
+        "help": "recenzie de client ca pe Google (avatar cu inițiala, stele care se aprind, text, de când); dovadă socială "
+                "pentru firme locale. DOAR recenzii reale, copiate cuvânt cu cuvânt",
+        "params": {"name": "str*", "text": "str*", "stars": "num", "when": "str", "source": "str",
+                   "position": "top|center|bottom"},
+        "dur": (2.5, 7),
+    },
+    "progress": {
+        "help": "bară care se umple (procent, sau „3/5” cu steps); pe „suntem la 80%”, „pasul doi”",
+        "params": {"value": "num*", "from": "num", "steps": "num", "label": "str", "sub": "str",
+                   "position": "top|center|bottom"},
+        "dur": (2, 5),
     },
 }
 
@@ -227,6 +268,22 @@ def hits(block: str, params: dict, start: float, dur: float) -> list[tuple[str, 
         out += [("riser", start - 1.0, -4), ("impact", start, 0)]
     elif block in ("lower_third", "notification", "cta", "pin"):
         out.append(({"lower_third": "swipe", "notification": "ding", "cta": "click", "pin": "pop"}[block], start + 0.1, -2))
+    elif block == "extrude":
+        n = len(str(P.get("word", "")))
+        if P.get("lay") == "floor":
+            out += [("whoosh", start - 0.1, -3), ("impact", start + 0.55, 0)]
+        else:
+            out += [("riser", start - 0.6, -8), ("impact", start + 0.25 + n * 0.045, 0)]
+    elif block == "particles":
+        if P.get("mode") in ("burst", "fly"):
+            out.append(("whoosh", start + (0.0 if P.get("mode") == "burst" else 0.4), -6))
+    elif block == "comment_reply":
+        out += [("pop", start, -2)] + [("click", start + 0.3 + i * 0.18, -12) for i in range(4)]
+    elif block == "review":
+        n = int(P.get("stars") or 5)
+        out += [("swipe", start, -4)] + [("click", start + 0.3 + i * 0.09, -8) for i in range(n)]
+    elif block == "progress":
+        out += [("whoosh", start + 0.25, -6), ("ding", start + 0.3 + min(1.4, max(0.7, dur * 0.4)), -4)]
     elif block == "logo_reveal":
         out.append(("impact", start + 0.3, 0))
     elif block in ("headline", "kinetic", "image_card", "compare", "bars", "line_chart", "map"):
@@ -316,6 +373,28 @@ def validate(block: str, params: dict, duration: float, images: dict[str, str]) 
     for k in images:
         if k not in known:
             raise ValueError(f"{block}: imagine necunoscută {k!r} (merg: {', '.join(sorted(known)) or 'niciuna'})")
+    if params.get("accent_to") and not re.fullmatch(r"#[0-9A-Fa-f]{6}", params["accent_to"]):
+        raise ValueError(f"{block}.accent_to: #RRGGBB")
+    if params.get("accent_at") is not None and not 0 <= params["accent_at"] <= duration:
+        raise ValueError(f"{block}.accent_at: secunda din bloc la care se schimbă accentul (0..{duration:g})")
+    if params.get("accent_at") is not None and not params.get("accent_to"):
+        raise ValueError(f"{block}.accent_at: are sens doar cu accent_to")
+    if block == "extrude" and len(str(params.get("word", ""))) > 10:
+        raise ValueError("extrude.word: maxim 10 litere; un obiect 3D se citește doar scurt (restul merge în sub)")
+    if block == "light_rays" and params.get("intensity") is not None and not 0.05 <= params["intensity"] <= 0.35:
+        raise ValueError("light_rays.intensity: 0.05-0.35 (peste, lumina acoperă imaginea)")
+    if block == "particles" and params.get("count") is not None and not 4 <= params["count"] <= 16:
+        raise ValueError("particles.count: 4-16")
+    if block == "review" and params.get("stars") is not None and params["stars"] not in (1, 2, 3, 4, 5):
+        raise ValueError("review.stars: 1-5 (întreg, cât a dat clientul)")
+    if block == "progress":
+        st = params.get("steps")
+        if st is not None and (st != int(st) or not 2 <= st <= 10):
+            raise ValueError("progress.steps: 2-10 trepte")
+        top = st or 100
+        for k in ("value", "from"):
+            if params.get(k) is not None and not 0 <= params[k] <= top:
+                raise ValueError(f"progress.{k}: 0-{top:g}" + (" (pasul)" if st else " (procent)"))
     if block == "pixel_wipe" and params.get("color") and not re.fullmatch(r"#[0-9A-Fa-f]{6}", params["color"]):
         raise ValueError("pixel_wipe.color: #RRGGBB")
     if duration < min(0.8, lo) - 1e-3:  # 0.8 s rotunjit la cadre poate ieși 0.7999

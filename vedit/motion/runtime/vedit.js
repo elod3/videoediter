@@ -136,6 +136,13 @@
       try {
         if (typeof window.build !== "function") throw new Error("blocul nu are build(V)");
         window.build(V);
+        // accentul care se schimbă în timpul blocului (roșu -> albastru pe „înainte / după”): tot ce folosește
+        // var(--accent) trece lin în noua culoare, într-o treime de secundă, la P.accent_at
+        if (P.accent_to) {
+          var at0 = P.accent_at == null ? DUR * 0.5 : Math.min(Math.max(P.accent_at, 0), DUR);
+          tl.fromTo(document.documentElement, { "--accent": getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() },
+                    { "--accent": P.accent_to, duration: 0.35, ease: "power2.inOut" }, at0);
+        }
         if (!V.noExit) {
           tl.to("#stage", { opacity: 0, filter: "blur(" + (0.8 * u) + "px)", y: -1.2 * u, duration: outDur, ease: "vOut" },
             V.outAt);

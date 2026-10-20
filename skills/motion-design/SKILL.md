@@ -57,6 +57,13 @@ Fiecare bloc stă pe **cuvântul care îl justifică** în transcript. Fără mo
 | o progresie în timp („în 3 zile”) | `day_counter` | calendar care se rupe pagină cu pagină |
 | un sfat, o întrebare, ce a zis cineva | `bubble` | balon de chat lângă cap, cu coada spre el |
 | moment de șoc / reacție | `speed_lines` + `behind=true` | max o dată pe clip |
+| TEMA clipului, un cuvânt („PASIV”, „ZERO”) | `extrude` + `behind=true` | cuvânt-obiect 3D (cupru / crom / accent), o dată pe clip; `lay: floor` = scris pe podea |
+| clipul răspunde la o întrebare din comentarii | `comment_reply` | în primele 0,5 s; comentariul real, cu userul lui |
+| „clienții noștri zic…” (firmă locală) | `review` | doar recenzii reale, copiate exact; `stars` = cât a dat omul |
+| „suntem la 80%”, „pasul doi din cinci” | `progress` | `steps` pentru pași, altfel procent |
+| scenă liniștită, de atmosferă (casa, atelierul) | `light_rays` + `behind=true` | 2-6 s, `intensity` mică; nu ca decor permanent |
+| un moment de reușită / vis / dezvăluire | `particles` | o dată pe reel; `burst` pe lovitură, `fly` pe trecerea spre idee nouă |
+| „înainte / după” spus în același cadru | `accent_to` + `accent_at` pe `stack_title` / `kinetic` / `bubble` / `headline` | accentul trece în altă culoare chiar pe cuvântul „după” |
 | schimbare de idee pe o tăietură | `pixel_wipe` (0.4-0.8 s, centrat pe tăietură) sau `transition_set("invertwhip")` | una la 3-5 tăieturi |
 
 

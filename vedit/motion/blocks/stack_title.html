@@ -115,6 +115,25 @@ function build(V) {
   } else if (mode === "mask") {  // o lamă descoperă cuvântul de la stânga la dreapta
     V.tl.fromTo(word, { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: .55, ease: "vIn" }, at);
     V.tl.fromTo(word, { x: -2 * V.u }, { x: 0, duration: .8, ease: "vIn" }, at);
+  } else if (mode === "glow") {  // ca mask, dar muchia lamei e o dungă de lumină în accent care scrie cuvântul
+    var edge = V.el("div", "", wb);
+    var wr = word.getBoundingClientRect(), wbr = wb.getBoundingClientRect();
+    edge.style.cssText = "position:absolute;top:" + (wr.top - wbr.top - fs * .04) + "px;height:" + (wr.height + fs * .08) +
+      "px;left:" + (wr.left - wbr.left) + "px;width:" + Math.max(fs * .035, 2) + "px;border-radius:9px;" +
+      "background:linear-gradient(180deg,transparent,#fff 30%,#fff 70%,transparent);" +
+      "box-shadow:0 0 " + fs * .12 + "px " + fs * .03 + "px var(--accent),0 0 " + fs * .3 + "px var(--accent);";
+    var wipe = { p: 0 }, wdur = Math.min(.9, .3 + chars.length * .05);
+    V.tl.fromTo(wipe, { p: 0 }, { p: 1, duration: wdur, ease: "power2.inOut", onUpdate: function () {
+      word.style.clipPath = "inset(-10% " + (100 - wipe.p * 100).toFixed(2) + "% -10% -2%)";
+      edge.style.transform = "translateX(" + (wipe.p * wr.width).toFixed(1) + "px)";
+    } }, at);
+    V.tl.fromTo(edge, { opacity: 0 }, { opacity: 1, duration: .08 }, at);
+    V.tl.to(edge, { opacity: 0, scaleY: 1.3, duration: .25, ease: "power1.out" }, at + wdur - .05);
+    // în urma lamei literele mai păstrează puțin din lumină, apoi se răcesc
+    var glowC = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || "#F5C542";
+    V.tl.fromTo(word, { textShadow: "0px 0px " + (fs * .1).toFixed(1) + "px " + glowC },
+                { textShadow: "0px " + (fs * .02).toFixed(1) + "px " + (fs * .12).toFixed(1) + "px rgba(0,0,0,0.28)",
+                  duration: .6 }, at + wdur * .6);
   } else if (mode === "pixel") {  // blocuri de pixeli în accent acoperă locul, apoi se sparg și lasă cuvântul
     var r = wb.getBoundingClientRect(), cell = Math.max(fs * 0.11, 1.4 * V.u);
     var cols = Math.ceil(r.width / cell) + 2, rows = Math.ceil(r.height / cell) + 1, px = [];

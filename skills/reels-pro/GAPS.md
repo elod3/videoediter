@@ -5,6 +5,9 @@ linia picioarelor din mască) și `silhouette` (#11); (b)#2 `background(scale, x
 `transition_set(type="invertwhip")` (+ `chromawhip`). Blocurile din plan există toate, cu `behind=true` și strat de
 prim-plan (`.fg`). Skill-urile vechi: vezi commit-ul cu motion-design / motion-graphics. Runda 2 (tot 18 oct): #3 `scene_card`, #4 `orbit_words layout="fly"`, #15 `captions_look("registers")`,
 plus decupaj RVM, `reel_check`, `reel_plan`, `timeline_frame`, sunet pe lovitura blocurilor. Deschise: #5-#8, #10, #12-#14.
+Runda 3 (20 oct): #5 bloc `extrude`, #6 `accent_to`/`accent_at`, #7 `reveal="glow"`, #10 `light_rays`, #13
+`particles`; #14 exista deja (`beat_fx("rgb")`). Rămân deschise #8 (widgeturi, la cerere) și #12 (generare de decor,
+nu ține de motor).
 
 Citit de agentul principal. (a) texte din `motion-design` / `motion-graphics` care duc la slop, cu propuneri;
 (b) tehnici din referințe imposibile cu motorul + API-ul din plan, ordonate după impact.

@@ -47,6 +47,18 @@ def test_short_segment_merged():
     assert all(s.t1 - s.t0 >= 1.5 for s in segs)
 
 
+def test_speaker_moves_in_last_half_second():
+    # 4 s pe stânga, apoi vorbitorul trece în dreapta în ultimul eșantion (fps 2 => 0,5 s): cadrul îl urmează
+    segs = plan(samples([0.3] * 8 + [0.75]), 0, 4.5, CWF, CHF, min_seg=1.0)
+    assert len(segs) == 2 and abs(segs[-1].cx - 0.75) < 0.01 and segs[-1].t1 == 4.5
+    # o mișcare mică la coadă (fața rămâne în cadru) nu taie
+    assert len(plan(samples([0.3] * 8 + [0.4]), 0, 4.5, CWF, CHF)) == 1
+    # prea scurt pentru tăietură (0,15 s): cadrul se mută cât să le cuprindă pe amândouă
+    s = samples([0.3] * 8 + [0.5], fps=2.0)
+    one = plan(s, 0, 4.15, CWF, CHF, refine=lambda a, b, o, n: 4.0)
+    assert len(one) == 1 and abs(one[0].cx - 0.5) <= 0.4 * CWF + 1e-3 and one[0].cx > 0.3
+
+
 def test_two_faces_fit_or_wide():
     close = target([face(0.45), face(0.55)], CWF, CHF)
     assert abs(close[0] - 0.5) < 0.01 and close[2] == 2 and close[3] is False

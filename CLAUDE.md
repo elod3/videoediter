@@ -33,6 +33,7 @@ dezvoltă pe Arch Linux, deploy pe un VPS ieftin (vezi `docs/DEPLOY.md`).
 | `vedit/nodes.py` | efecte pe noduri (ca Fusion): catalogul de tipuri, validarea grafului, compilarea în fragment de `filter_complex` (`Clip.nodes`). Keyframe-uri pe parametri (`Node.anim`, timp din SURSA clipului: expresii în t sau `sendcmd`) și nodul `media` (alt fișier din proiect ca intrare) |
 | `vedit/resolve.py`, `integrations/resolve/` | FCPXML dus-întors cu DaVinci Resolve; scriptul Lua din meniul Resolve (`make resolve-install`) |
 | `vedit/publish/` | publicarea pe conturile clienților: `vault.py` (seif criptat, izolat pe client), `service.py` (pregătire + publicare cu verificări), `youtube.py`, `meta.py` (Instagram + Facebook), `tiktok.py`, `cli.py` (`vedit-accounts`). Vezi `docs/PUBLICARE.md` |
+| `vedit/visual_search.py` | căutare în filmările proiectului după ce se vede (CLIP ViT-B/32 cuantizat prin onnxruntime, sha256 fixat): un cadru la `every` s, vectorii în `cache/<asset>.clip_<every>.npz`; tool-ul `visual_search` |
 | `vedit/reelcheck.py`, `reelplan.py` | verificatorul de slop (`reel_check`, reguli P0/P1/P2 pe timeline + fața pe render) și planul din transcript (`reel_plan`) |
 | `vedit/mcp_server.py` | serverul MCP (`vedit-mcp`): tool-uri subțiri peste `Project`, toate prin decoratorul `@tool` |
 | `vedit/cli.py` | `vedit <tool> k=v` pentru debug |

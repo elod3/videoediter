@@ -42,6 +42,27 @@ def test_new_blocks_validate():
     assert mo.validate("pixel_wipe", {}, 0.4, {}) == []          # tranzițiile scurte sunt permise
     assert mo.validate("day_counter", {"to": 3, "label": "zile"}, 2, {}) == []
     assert "reel" in mo.styles_list()
+    with pytest.raises(ValueError, match="maxim 10"):
+        mo.validate("extrude", {"word": "nemaipomenit"}, 2, {})
+    with pytest.raises(ValueError, match="intensity"):
+        mo.validate("light_rays", {"intensity": 0.8}, 3, {})
+    with pytest.raises(ValueError, match="count"):
+        mo.validate("particles", {"count": 40}, 2, {})
+    with pytest.raises(ValueError, match="accent_to"):
+        mo.validate("stack_title", {"word": "STOP", "accent_to": "albastru"}, 2, {})
+    with pytest.raises(ValueError, match="accent_at"):
+        mo.validate("bubble", {"text": "da", "accent_to": "#2050FF", "accent_at": 9}, 2, {})
+    with pytest.raises(ValueError, match="doar cu accent_to"):
+        mo.validate("kinetic", {"text": "da", "accent_at": 1}, 2, {})
+    assert mo.validate("stack_title", {"word": "STOP", "reveal": "glow", "accent_to": "#2050FF", "accent_at": 1}, 2, {}) == []
+    with pytest.raises(ValueError, match="stars"):
+        mo.validate("review", {"name": "A", "text": "bun", "stars": 4.5}, 3, {})
+    with pytest.raises(ValueError, match="progress.value"):
+        mo.validate("progress", {"value": 7, "steps": 5}, 3, {})
+    with pytest.raises(ValueError, match="steps"):
+        mo.validate("progress", {"value": 1, "steps": 30}, 3, {})
+    assert mo.validate("progress", {"value": 80}, 3, {}) == []
+    assert [k for k, _, _ in mo.hits("extrude", {"word": "PASIV"}, 1.0, 2.0)] == ["riser", "impact"]
 
 
 def test_photo_keeps_original_for_image_blocks(vhome, tmp_path):
@@ -64,6 +85,15 @@ def test_photo_keeps_original_for_image_blocks(vhome, tmp_path):
     ("pixel_wipe", {"mode": "burst"}, {}),
     ("bubble", {"text": "Sfatul ăsta îți schimbă viața"}, {}),
     ("float_cards", {"labels": ["Înainte", "După"]}, {"card1": "x", "card2": "x"}),
+    ("extrude", {"word": "PASIV", "material": "copper", "sub": "casa care nu consumă"}, {}),
+    ("extrude", {"word": "ZERO", "material": "accent", "lay": "floor"}, {}),
+    ("light_rays", {"tone": "warm"}, {}),
+    ("particles", {"mode": "drift"}, {}),
+    ("particles", {"mode": "burst", "tone": "accent"}, {}),
+    ("stack_title", {"word": "PASIVĂ", "reveal": "glow"}, {}),
+    ("comment_reply", {"user": "ana", "text": "Cât costă o casă pasivă?"}, {}),
+    ("review", {"name": "Mihai D.", "text": "Facturile au scăzut de patru ori.", "stars": 4}, {}),
+    ("progress", {"value": 3, "steps": 5, "label": "Pasul"}, {}),
 ])
 def test_new_blocks_draw(tmp_path, block, params, images):
     import cv2
@@ -77,6 +107,26 @@ def test_new_blocks_draw(tmp_path, block, params, images):
     png = mo.still(block, params, style, 270, 480, 2.0, 1.0 if block != "pixel_wipe" else 0.4, images)
     a = cv2.imdecode(np.frombuffer(png, np.uint8), cv2.IMREAD_UNCHANGED)
     assert a.shape[2] == 4 and (a[..., 3] > 0).mean() > 0.005, block   # se desenează ceva
+
+
+@needs_chrome
+def test_accent_shifts_inside_block():
+    """accent_to: scrisul de mână e roșu înainte de accent_at și albastru după (tot ce folosește var(--accent))."""
+    import cv2
+
+    style = mo.resolve_style("reel", {"accent": "#E0262B"})
+    params = {"word": "ÎNAINTE", "accent": "și după", "accent_to": "#2050FF", "accent_at": 1.0, "position": "center"}
+
+    def hue_counts(t):
+        a = cv2.imdecode(np.frombuffer(mo.still("stack_title", params, style, 270, 480, 2.0, t), np.uint8),
+                         cv2.IMREAD_UNCHANGED).astype(int)
+        b, g, r, al = a[..., 0], a[..., 1], a[..., 2], a[..., 3]
+        return int(((r > b + 80) & (al > 200)).sum()), int(((b > r + 80) & (al > 200)).sum())
+
+    red0, blue0 = hue_counts(0.9)
+    red1, blue1 = hue_counts(1.6)
+    assert red0 > 50 and blue0 < 5, (red0, blue0)
+    assert blue1 > 50 and red1 < 5, (red1, blue1)
 
 
 @needs_chrome
@@ -284,6 +334,11 @@ def test_reel_check_flags_slop(vhome, talking_video):
     p.motion_remove("m1")
     p.sfx_auto()
     assert "fără sunet" not in p.reel_check()
+    p.motion_add("particles", 4.0, 6.0, {"mode": "drift"})
+    p.motion_add("particles", 9.0, 11.0, {"mode": "burst"})
+    p.motion_add("light_rays", 0.0, 15.0)
+    rep = p.reel_check()
+    assert "particles de 2 ori" in rep and "light_rays) ține 15 s" in rep
 
 
 def test_frame_at_and_scene_card(vhome, talking_video):

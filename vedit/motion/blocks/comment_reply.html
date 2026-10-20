@@ -1,0 +1,55 @@
+<style>
+  #cr { position: absolute; left: 50%; width: min(78%, calc(var(--u)*80)); transform-origin: 50% 100%;
+        font-family: var(--font-body); }
+  #tag { display: inline-flex; align-items: center; gap: calc(var(--u)*1.2); padding: calc(var(--u)*1.1) calc(var(--u)*2)
+         calc(var(--u)*.9); background: #fff; color: #161616; border-radius: calc(var(--u)*2.2) calc(var(--u)*2.2) 0 0;
+         font-size: calc(var(--u)*2.9); font-weight: 600; }
+  #av { width: calc(var(--u)*4.2); height: calc(var(--u)*4.2); border-radius: 50%; background: var(--accent); color: #fff;
+        display: grid; place-items: center; font-weight: 800; font-size: calc(var(--u)*2.2); flex: 0 0 auto; }
+  #box { background: #fff; color: #161616; padding: calc(var(--u)*.6) calc(var(--u)*2.4) calc(var(--u)*2);
+         border-radius: 0 calc(var(--u)*2.2) calc(var(--u)*2.2) calc(var(--u)*2.2);
+         box-shadow: 0 calc(var(--u)*1.4) calc(var(--u)*4) rgba(0,0,0,.35); }
+  #msg { font-size: calc(var(--u)*4); font-weight: 700; line-height: 1.2; letter-spacing: -.01em; }
+  #msg .caret { display: inline-block; width: .08em; height: 1em; background: var(--accent); vertical-align: -.12em;
+                margin-left: .04em; }
+  #tail { position: absolute; left: calc(var(--u)*4); bottom: calc(var(--u)*-1.6); width: calc(var(--u)*3.2);
+          height: calc(var(--u)*3.2); background: #fff; transform: rotate(45deg); border-radius: calc(var(--u)*.4); z-index: -1; }
+</style>
+<script>
+/* comment_reply: stickerul „Răspuns la comentariul lui @user” din TikTok / Reels — cineva a întrebat, iar clipul e
+   răspunsul. Intră cu pop din colțul cu coada, apoi textul comentariului se tastează (cum l-a scris omul). Hook de
+   început: pus în primele 0,5 s, cât vorbitorul începe să răspundă. P.user, P.text (comentariul), P.label
+   (implicit „Răspuns pentru”), P.position top|center|bottom, P.side left|right. */
+function build(V) {
+  var P = V.P;
+  var box0 = V.el("div"); box0.id = "cr";
+  var pos = P.position || (V.face ? (V.face.y > 0.35 ? "top" : "center") : "top");
+  // colțul cu coada stă spre vorbitor; implicit, partea opusă feței
+  var side = P.side || (V.face && V.face.x + V.face.w / 2 > 0.55 ? "left" : V.face ? "right" : "left");
+  var tag = V.el("div", "", box0); tag.id = "tag";
+  var user = String(P.user || "").replace(/^@/, "");
+  var av = V.text(V.el("div", "", tag), (user[0] || "?").toUpperCase()); av.id = "av";
+  V.text(V.el("span", "", tag), (P.label || "Răspuns pentru") + " @" + user);
+  var box = V.el("div", "", box0); box.id = "box";
+  var msg = V.el("div", "", box); msg.id = "msg";
+  var txt = V.el("span", "", msg), caret = V.el("span", "caret", msg);
+  var tail = V.el("div", "", box0); tail.id = "tail";
+  if (side === "right") { tail.style.left = "auto"; tail.style.right = 4 * V.u + "px"; }
+  V.text(txt, P.text); V.fit(msg, box.clientWidth - 4.8 * V.u, 18 * V.u, 12);
+  var top = pos === "top" ? (V.vertical ? 0.14 : 0.08) : pos === "bottom" ? (V.vertical ? 0.62 : 0.6) : 0.4;
+  box0.style.top = top * V.H + "px";
+  var off = side === "right" ? 0.06 : -0.06;
+  gsap.set(box0, { xPercent: -50, x: off * V.W, transformOrigin: (side === "right" ? "85%" : "15%") + " 100%" });
+  V.tl.fromTo(box0, { scale: .4, opacity: 0, rotation: side === "right" ? 6 : -6 },
+              { scale: 1, opacity: 1, rotation: 0, duration: .55, ease: "vPop" }, 0);
+  // comentariul se tastează: lungimea fixă (min-height), ca stickerul să nu crească în timp ce scrie
+  msg.style.minHeight = msg.getBoundingClientRect().height + "px";
+  var full = String(P.text), o = { n: 0 }, typeDur = Math.min(1.4, Math.max(.5, full.length * .035));
+  V.text(txt, "");
+  V.tl.to(o, { n: full.length, duration: typeDur, ease: "none", onUpdate: function () {
+    V.text(txt, full.slice(0, Math.round(o.n)));
+  } }, .3);
+  V.tl.fromTo(caret, { opacity: 1 }, { opacity: 0, duration: .01, repeat: Math.max(1, Math.floor((V.DUR - .3) / .5)),
+              yoyo: true, repeatDelay: .25 }, .3 + typeDur);
+}
+</script>

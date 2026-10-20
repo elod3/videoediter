@@ -77,7 +77,10 @@ capitole care se descifrează, card 3D cu poză, cursor care apasă pe CTA.
   pe un cerc în jurul capului, cuvânt cu cuvânt), `float_cards` (poze în carduri care plutesc lângă vorbitor),
   `day_counter` (calendar care se rupe), `bubble` (balon de chat), `speed_lines` (benzi desenate), `pixel_wipe`
   (tranziție din pixeli), `scene_card`. `orbit_words` are și `layout="fly"` (cuvinte care trec pe lângă cameră în 3D).
-  Plus `kinetic` și `map`. Subtitrări `captions_look(look="registers")`: cuvântul-cheie uriaș, condensat.
+  Plus `kinetic` și `map`. Runda 3: `extrude` (cuvânt-obiect 3D din cupru / crom / accent, cu reflexie, sau culcat
+  pe podea), `light_rays` (raze de lumină, bune în spatele persoanei), `particles` (lumini bokeh care ocolesc fața),
+  `comment_reply` (stickerul „Răspuns pentru @user”), `review` (recenzie ca pe Google), `progress` (bară / pași);
+  `stack_title` are `reveal="glow"`, iar `accent_to` + `accent_at` schimbă accentul în mijlocul blocului. Subtitrări `captions_look(look="registers")`: cuvântul-cheie uriaș, condensat.
 - **În spatele persoanei** (`motion_add(..., behind=true)`): blocul trece prin spatele vorbitorului (decupare AI
   locală); elementele de prim-plan ale blocului (ex. scrisul de mână) rămân în fața lui.
 - **Blocul vede cadrul:** fața principală și luminozitatea de sub el se calculează la adăugare (și după schimbarea
@@ -161,6 +164,7 @@ capitole care se descifrează, card 3D cu poză, cursor care apasă pe CTA.
 
 | Funcție | Ce face |
 |---|---|
+| Caută în filmări după imagine (`visual_search`) | „unde se vede mașina roșie / logo-ul / mâinile pe planșă”: CLIP local, fără rețea după prima descărcare; prima căutare indexează filmarea (~4 min la o oră), apoi e instantă |
 | B-roll propriu (`broll_add`, `broll_remove`) | peste vorbire, pe pista V2, full sau picture-in-picture; cu ramă: colțuri rotunde, telefon, laptop (umbră, alunecare la intrare) |
 | Stock gratuit (`broll_stock`) | caută și aduce clipuri de pe Pexels (cere `PEXELS_API_KEY`) |
 | Generat cu AI (`broll_generate`) | fal.ai / Replicate, **doar cu bifa clientului** (costă bani) |

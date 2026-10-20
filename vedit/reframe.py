@@ -14,6 +14,8 @@ from pydantic import BaseModel
 from .faces import Face
 
 HEADROOM = 0.10  # fața stă ~10% din înălțimea crop-ului deasupra centrului
+OUT = 0.4        # centrul feței la peste 40% din lățimea crop-ului de centru = fața iese (parțial) din cadru
+MIN_KEEP = 0.25  # un segment scurt în care altfel fața ar ieși din cadru rămâne tăietură de la atâtea secunde
 
 
 class Segment(BaseModel):
@@ -74,7 +76,9 @@ def plan(samples: list[tuple[float, list[Face]]], t0: float, t1: float, cwf: flo
     for j in range(1, len(filled)):
         anchor = median(cx[k] for k in groups[-1])
         run = range(j, min(len(filled), j + persist))
-        if split and len(run) == persist and all(abs(cx[k] - anchor) > thr for k in run):
+        # la coada clipului rămân mai puține eșantioane decât `persist`: mutarea contează doar dacă fața ar ieși
+        tail_out = len(run) < persist and all(abs(cx[k] - anchor) > OUT * cwf for k in run)
+        if split and (len(run) == persist or tail_out) and all(abs(cx[k] - anchor) > thr for k in run):
             groups.append([j])
         else:
             groups[-1].append(j)
@@ -104,11 +108,23 @@ def plan(samples: list[tuple[float, list[Face]]], t0: float, t1: float, cwf: flo
             else "wide" if sum(p[3] for p in ps) * 2 > len(ps) else "",
         ))
     # segmentele prea scurte arată ca un glitch => lipește-le de vecin
+    # ...dar nu la coadă, când lipirea ar scoate fața din cadru: vorbitorul se mută în ultima jumătate de secundă și
+    # nu mai revine în clipul ăsta (la mijloc, o abatere scurtă e de obicei o aplecare, iar omul se întoarce)
     merged: list[Segment] = []
     for s in segs:
         if merged and (s.t1 - s.t0 < min_seg or merged[-1].t1 - merged[-1].t0 < min_seg):
-            keep = merged[-1] if merged[-1].t1 - merged[-1].t0 >= s.t1 - s.t0 else s
-            merged[-1] = keep.model_copy(update={"t0": merged[-1].t0, "t1": s.t1})
+            a, b = merged[-1], s
+            keep, lost = (a, b) if a.t1 - a.t0 >= b.t1 - b.t0 else (b, a)
+            dx = abs(keep.cx - lost.cx)
+            if s is segs[-1] and dx > OUT * cwf and lost.flag != "no_face":
+                if lost.t1 - lost.t0 >= MIN_KEEP:   # tăietura scurtă e mai puțin rea decât un cadru fără om
+                    merged.append(s)
+                    continue
+                if dx <= 0.8 * cwf:                 # prea scurt pentru tăietură: cadrul le cuprinde pe amândouă
+                    w = (lost.t1 - lost.t0) / (a.t1 - a.t0 + b.t1 - b.t0)
+                    mid = keep.cx + (lost.cx - keep.cx) * max(w, 1 - OUT * cwf / dx)
+                    keep = keep.model_copy(update={"cx": round(mid, 3)})
+            merged[-1] = keep.model_copy(update={"t0": a.t0, "t1": b.t1})
         else:
             merged.append(s)
     return merged

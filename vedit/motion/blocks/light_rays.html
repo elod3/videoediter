@@ -1,0 +1,49 @@
+<style>
+  #lr { position: absolute; inset: 0; overflow: hidden; }
+  #lr .ray { position: absolute; top: 50%; left: 50%; height: 260%; transform-origin: 50% 50%;
+             will-change: transform, opacity; }
+</style>
+<script>
+/* light_rays: benzi de lumină diagonale (ca soarele printr-o fereastră), lente, discrete. Cu behind=true stau în
+   spatele persoanei: scena capătă adâncime fără să se vadă că e un efect. P.angle (grade față de verticală, -60..60;
+   implicit 24), P.tone warm (alb cald) | light (alb) | accent; P.intensity (0.05-0.35, implicit 0.2);
+   P.from left|right (din ce parte vine lumina). Benzile au lățimi diferite și se mișcă cu viteze diferite. */
+function build(V) {
+  var P = V.P;
+  var host = V.el("div"); host.id = "lr";
+  var seed = 11;
+  function rnd() { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }
+  var css = getComputedStyle(document.documentElement);
+  var tone = P.tone || "warm";
+  var col = tone === "accent" ? (css.getPropertyValue("--accent").trim() || "#F5C542")
+          : tone === "light" ? "#FFFFFF" : "#FFE9C7";
+  var k = Math.max(0.05, Math.min(0.35, P.intensity == null ? 0.2 : P.intensity));
+  var side = P.from === "left" ? -1 : 1;
+  var ang = Math.max(-60, Math.min(60, P.angle == null ? 24 : P.angle)) * side;
+  var diag = Math.hypot(V.W, V.H);
+  var n = V.vertical ? 5 : 6, rays = [];
+  for (var i = 0; i < n; i++) {
+    var r = V.el("div", "ray", host);
+    var w = diag * (0.05 + rnd() * 0.14);
+    var a = Math.min(1, k * (1.6 + rnd() * 1.6));  // banda e moale: vârful ei e mai luminos decât media
+    r.style.width = w + "px";
+    // margini moi: banda e un gradient pe lățime și se stinge spre capete (nu o bară tăiată)
+    r.style.background = "linear-gradient(90deg, transparent, " + col + " 50%, transparent)";
+    r.style.webkitMaskImage = r.style.maskImage =
+      "linear-gradient(180deg, transparent 8%, #000 38%, #000 52%, transparent 88%)";
+    r.style.filter = "blur(" + (0.6 + rnd() * 1.6) * V.u + "px)";
+    var x0 = (rnd() - 0.5) * diag * 0.9;
+    rays.push({ el: r, x: x0, a: a, drift: (0.03 + rnd() * 0.06) * diag * -side, phase: rnd() * 6.28 });
+    gsap.set(r, { xPercent: -50, yPercent: -50, x: x0, rotation: ang, opacity: 0 });
+  }
+  // lumina „respiră”: fiecare bandă pâlpâie lent, cu fază proprie, și alunecă puțin pe parcursul blocului
+  var clock = { t: 0 };
+  V.tl.fromTo(clock, { t: 0 }, { t: V.DUR, duration: V.DUR, ease: "none", onUpdate: function () {
+    var t = clock.t, inn = Math.min(1, t / 0.9);
+    rays.forEach(function (r) {
+      var breathe = 0.75 + 0.25 * Math.sin(t * 1.3 + r.phase);
+      gsap.set(r.el, { x: r.x + r.drift * t / Math.max(V.DUR, 1), opacity: r.a * breathe * inn * inn });
+    });
+  } }, 0);
+}
+</script>

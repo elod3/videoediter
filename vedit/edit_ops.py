@@ -1180,6 +1180,48 @@ class EditOps:
                 "Nu mai tăia după dublaj (vocea nu urmează tăieturile); dacă tai, refă dub.")
 
     # ------------------------------------------------------------------ momente virale și hook
+    def visual_search(self, query: str, assets: str = "all", top: int = 8, every: float = 1.0) -> str:
+        """Momentele din filmările proiectului care ARATĂ ce cere query (CLIP, local). Indexul fiecărui asset se face
+        o dată (un cadru la `every` s) și se ține în cache/<asset>.clip_<every>.npz."""
+        import numpy as np
+
+        from . import visual_search as vs
+
+        query = " ".join(str(query).split())
+        if not 2 <= len(query) <= 200:
+            raise ValueError("query: o descriere scurtă a imaginii, în engleză (ex. „red car on a highway”)")
+        every = min(max(float(every), 0.5), 10.0)
+        ids = [a for a, m in self.s.assets.items() if m.has_video] if assets in ("", "all") else _ids(assets)
+        indexes, made = {}, []
+        for aid in ids:
+            m = self._asset(aid)
+            if not m.has_video:
+                raise ValueError(f"{aid} nu are imagine")
+            f = self.dir / "cache" / f"{aid}.clip_{every:g}.npz"
+            ix = None
+            if f.exists():
+                z = np.load(f)
+                if int(z["v"]) == vs.INDEX_VERSION:
+                    ix = {"every": float(z["every"]), "times": z["times"].tolist(), "vec": z["vec"]}
+            if ix is None:
+                ix = vs.index_asset(m.path, m.duration, every)
+                tmp = f.with_name("." + f.name)
+                with open(tmp, "wb") as fh:
+                    np.savez(fh, v=ix["v"], every=ix["every"], times=np.array(ix["times"]),
+                             vec=np.asarray(ix["vec"], np.float16))
+                os.replace(tmp, f)
+                made.append(aid)
+            indexes[aid] = ix
+        if not indexes:
+            return "niciun asset cu imagine în proiect"
+        hits = vs.search(indexes, query, max(1, min(int(top), 20)))
+        head = f"visual_search „{query}”" + (f" (index nou: {', '.join(made)})" if made else "")
+        if not hits:
+            return head + ": nimic peste media proiectului; descrie altfel (obiect + culoare + acțiune)"
+        rows = [f"{h['asset']} {h['t0']:.1f}-{h['t1']:.1f}s (cel mai bun cadru {h['best']:.1f}s) scor {h['score']:.3f} "
+                f"[{h['rel']:.0%}]" for h in hits]
+        return "\n".join([head + " — scorul e relativ; verifică cu frames_look înainte de broll_add:", *rows])
+
     def highlights(self, asset: str, n: int = 5, min_len: float = 20.0, max_len: float = 60.0) -> list[dict]:
         """Cele mai bune `n` fragmente pentru shorts (vezi highlights.py), în timp sursă."""
         from .beats import load_mono

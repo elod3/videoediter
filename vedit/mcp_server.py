@@ -106,6 +106,17 @@ def frames_look(project: str, asset: str, start: float = 0, end: float = -1, col
     return Project(project).look(asset, start, None if end < 0 else end, cols, rows)
 
 
+@tool
+def visual_search(project: str, query: str, assets: str = "all", top: int = 8, every: float = 1.0) -> str:
+    """Caută în filmările proiectului după ce SE VEDE (nu după ce se spune; pentru vorbe: transcriptul).
+    query = descriere scurtă și concretă a imaginii, ÎN ENGLEZĂ (tradu cererea clientului): obiect + culoare +
+    acțiune, ex. „hands pouring concrete”, „red car on a highway”, „company logo on a wall”. Întoarce intervale
+    (asset, t0-t1 în timp sursă, cadrul cel mai bun) ordonate după potrivire; scorul e relativ la restul cadrelor.
+    Prima căutare pe un asset îl indexează (un cadru la `every` s; ~4 min la o oră de filmare), apoi e instantă.
+    Verifică rezultatul cu frames_look înainte să-l folosești (broll_add, add_clip)."""
+    return Project(project).visual_search(query, assets, top, every)
+
+
 # ---------------- stil de referință & culoare ----------------
 @tool
 def reference_analyze(project: str, asset: str = "") -> str:

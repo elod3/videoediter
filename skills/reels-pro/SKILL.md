@@ -104,6 +104,22 @@ motion_add(block="stack_title", start=t, end=t+0.8, params={"word":"STOP","tone"
 ```
 Max o dată pe clip. Cu `clip_fx(effects="flash")` pe intrare.
 
+### F2. Cuvânt-obiect 3D (tema clipului)
+```
+motion_add(block="extrude", start=t, end=t+2.4, params={"word":"PASIV","material":"copper"}, behind=true)
+motion_add(block="light_rays", start=t-0.3, end=t+2.8, params={"tone":"warm","intensity":0.2}, behind=true)
+```
+O dată pe clip, pe cuvântul care e TEMA lui. Literele se ridică din podea cu reflexie; `material` din
+lumea clientului (cupru pentru arhitectură caldă, crom pentru tech / auto, `accent` = culoarea brandului).
+`lay="floor"`: cuvântul culcat pe podea, jos în cadru. `stack_title` cu `reveal="glow"` e varianta plată, cu lamă
+de lumină. Pe „înainte… după” în aceeași frază: `accent_to="#2F6BFF", accent_at=<secunda lui „după” în bloc>`.
+
+### F3. Răspuns la comentariu (hook de conversație)
+```
+motion_add(block="comment_reply", start=0, end=2.6, params={"user":"ana.popescu","text":"Cât costă o casă pasivă?"})
+```
+Doar dacă există comentariul (clientul ți-l dă). Stă cât vorbitorul începe răspunsul, apoi iese.
+
 ### G. Tranziție cu pixeli peste tăietură (schimbare de idee)
 ```
 motion_add(block="pixel_wipe", start=cut-0.25, end=cut+0.25, params={"color":"#E4202F"})
@@ -189,7 +205,10 @@ pagina de calendar se rupe), nu la începutul blocului. Rulează-l după ce bloc
 11. **Tranziții de tip „stea”/cub/pagină** din pachete implicite.
 12. **Mișcare fără ease** (liniară), sau cu overshoot pe tot (rubber). Ease-out expo e implicitul.
 13. **Grade identic cu raw-ul** când fundalul e plat și murdar: nu există „look” fără grade și fundal curat.
-14. **Cifre/dovezi/capturi inventate.** Fără ele, nu pui `stat`, `float_cards`, `day_counter`.
+14. **Cifre/dovezi/capturi inventate.** Fără ele, nu pui `stat`, `float_cards`, `day_counter`, `review`,
+   `comment_reply`, `progress`.
+17. **Particule și raze ca decor.** `particles` max o dată, `light_rays` max de două ori, fiecare doar pe momentul lui
+   (`reel_check` le numără).
 15. **Montaj fără pauze:** 0 secunde de liniște după lovitură; ochiul nu are unde să se odihnească.
 16. **Copierea unui creator cadru cu cadru** (logo, panouri, text identic). Folosești tehnica, nu lucrarea.
 

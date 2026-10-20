@@ -48,7 +48,9 @@ Ordinea: tăieturi finale pe V1 → `timeline_view` → abia apoi B-roll (poziț
 ## C. Nu există footage de B-roll
 
 Ordinea e obligatorie:
-1. **Footage-ul clientului.** Întreabă sau folosește ce e încărcat.
+1. **Footage-ul clientului.** Întreabă sau folosește ce e încărcat. Ca să găsești în filmările lui ce se VEDE
+   („mâinile pe planșă”, „casa din drone”, „logo-ul pe dubă”): `visual_search(query)`, query în engleză, concret.
+   Întoarce intervale în timp sursă; verifică-le cu `frames_look`, apoi `broll_add(asset, at, duration, src_in=t0)`.
 2. **Stock real, gratuit:** `broll_stock(query, count)`. Query în engleză, concret, vizual:
    „barista pouring latte”, nu „cafea bună”. Verifică cu `frames_look` că se potrivește înainte să-l pui.
 3. **Generare AI (`broll_generate`), plătită:** DOAR dacă:

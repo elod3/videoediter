@@ -1,0 +1,115 @@
+<style>
+  #stage { perspective: calc(var(--u)*140); perspective-origin: 50% 40%; }
+  #ex { position: absolute; left: 0; right: 0; display: flex; flex-direction: column; align-items: center;
+        transform-style: preserve-3d; }
+  #word, #refl { position: relative; white-space: nowrap; line-height: .86; font-family: var(--font-huge); font-weight: 400;
+                 letter-spacing: .01em; font-size: calc(var(--u)*40); }
+  #word.heavy, #refl.heavy { font-family: var(--font-display); font-weight: 900; letter-spacing: -.04em; }
+  .ch { position: relative; display: inline-block; transform-origin: 50% 100%; will-change: transform, opacity; }
+  .ch .sd, .ch .fc { display: block; }
+  /* fața literei = materialul luminat de sus (cupru, crom), nu un gradient decorativ de titlu */
+  .ch .fc { position: absolute; left: 0; top: 0; -webkit-background-clip: text; background-clip: text; color: transparent;
+            background-size: 100% 260%; }
+  #refl { transform: scaleY(-1); margin-top: .02em; opacity: .42; filter: blur(calc(var(--u)*.15));
+          -webkit-mask-image: linear-gradient(0deg, #000 0%, rgba(0,0,0,.5) 30%, transparent 62%);
+          mask-image: linear-gradient(0deg, #000 0%, rgba(0,0,0,.5) 30%, transparent 62%); }
+  #refl .ch { transform-origin: 50% 100%; }
+  #sub { margin-top: calc(var(--u)*1.6); font-family: var(--font-body); font-weight: 600; font-size: calc(var(--u)*4.6);
+         letter-spacing: -.01em; white-space: nowrap; }
+  #ex.floor #sub { margin-top: calc(var(--u)*3); }
+</style>
+<script>
+/* extrude: un cuvânt-obiect, cu grosime 3D și material (cupru, crom, accent sau alb cald), ridicat din podea literă cu
+   literă, cu reflexia lui dedesubt și o lumină care alunecă pe față. lay floor: cuvântul stă culcat pe podea, în
+   perspectivă (ca scris pe pardoseala unei săli). Pentru cuvântul care e TEMA clipului, o dată; cu behind=true capul
+   îl acoperă. P.word (scurt), P.material copper|chrome|accent|ink, P.lay stand|floor, P.sub (rând mic), P.font
+   condensed|heavy, P.position top|center|bottom, P.size (cât din lățime, 0.4-1). */
+function build(V) {
+  var P = V.P, st = document.getElementById("stage");
+  var css = getComputedStyle(document.documentElement);
+  function rgb(h) { h = String(h).trim().replace("#", ""); if (h.length === 3) h = h.replace(/./g, "$&$&");
+    var n = parseInt(h, 16); return isNaN(n) ? [240, 190, 80] : [n >> 16 & 255, n >> 8 & 255, n & 255]; }
+  function mix(c, k, to) { to = to || [0, 0, 0];
+    return "rgb(" + c.map(function (v, i) { return Math.round(v + (to[i] - v) * k); }).join(",") + ")"; }
+  var acc = rgb(css.getPropertyValue("--accent") || "#F5C542");
+  // fața = gradient vertical (lumina vine de sus), latura = aceeași nuanță, mult mai închisă, spre umbră
+  var M = {
+    copper: { face: ["#FFE1C4", "#E7A06B", "#B4643A", "#7A3B1F", "#D98F5C"], side: [122, 58, 28] },
+    chrome: { face: ["#FFFFFF", "#DDE2E7", "#8C949D", "#4A5158", "#C9D0D6"], side: [58, 63, 70] },
+    ink:    { face: ["#FFFFFF", "#FBF8F3", "#E9E3DA", "#CFC7BC", "#F4EFE8"], side: [128, 120, 110] },
+    accent: { face: [mix(acc, .55, [255, 255, 255]), mix(acc, 0), mix(acc, .25), mix(acc, .5), mix(acc, .1, [255, 255, 255])],
+              side: acc.map(function (v) { return Math.round(v * .42); }) }
+  };
+  var mat = M[P.material] || M.copper;
+  var lay = P.lay || "stand";
+
+  var box = V.el("div"); box.id = "ex";
+  if (lay === "floor") box.classList.add("floor");
+  var word = V.el("div", "", box); word.id = "word";
+  if (P.font === "heavy") word.classList.add("heavy");
+  var letters = Array.from(String(P.word));
+  var chars = letters.map(function (ch) {
+    var c = V.el("span", "ch", word);
+    V.text(V.el("span", "sd", c), ch === " " ? " " : ch);
+    V.text(V.el("span", "fc", c), ch === " " ? " " : ch);
+    return c;
+  });
+  // mărimea: cuvântul umple lățimea cerută
+  var target = V.W * Math.min(Math.max(P.size || (V.vertical ? 0.84 : 0.6), 0.4), 1);
+  var fs = parseFloat(getComputedStyle(word).fontSize);
+  fs = Math.min(fs * target / Math.max(word.scrollWidth, 1), V.H * (V.vertical ? 0.22 : 0.38));
+  word.style.fontSize = fs + "px";
+
+  // grosimea: straturi de umbră tare, fiecare puțin mai închis, plus umbra moale pe podea
+  var depth = fs * 0.075, layers = 14, sh = [];
+  for (var i = 1; i <= layers; i++) {
+    var k = i / layers;
+    sh.push("0 " + (depth * k).toFixed(2) + "px 0 " + mix(mat.side, k * 0.55));
+  }
+  sh.push("0 " + (depth * 1.6).toFixed(1) + "px " + (fs * 0.08).toFixed(1) + "px rgba(0,0,0,.45)");
+  var faceBg = "linear-gradient(180deg," + mat.face[0] + " 0%," + mat.face[1] + " 22%," + mat.face[2] + " 46%," +
+               mat.face[3] + " 58%," + mat.face[4] + " 74%," + mat.face[1] + " 100%)";
+  Array.prototype.forEach.call(word.querySelectorAll(".sd"), function (s) {
+    s.style.color = mix(mat.side, 0); s.style.textShadow = sh.join(",");
+  });
+  Array.prototype.forEach.call(word.querySelectorAll(".fc"), function (s) { s.style.backgroundImage = faceBg; });
+
+  var refl = null, rchars = [];
+  if (lay === "stand") {  // reflexia pe podea: aceeași formă, răsturnată, care se stinge
+    refl = word.cloneNode(true); refl.id = "refl"; box.appendChild(refl);
+    rchars = Array.prototype.slice.call(refl.querySelectorAll(".ch"));
+    Array.prototype.forEach.call(refl.querySelectorAll(".sd"), function (s) { s.style.textShadow = "none"; });
+  }
+  var sub = P.sub ? V.text(V.el("div", "free", box), P.sub) : null;
+  if (sub) { sub.id = "sub"; V.fit(sub, V.W * 0.86, 0, 10); }
+
+  // poziția: pe frunte dacă e o față (capul acoperă baza cu behind=true), altfel după P.position
+  var pos = P.position || (lay === "floor" ? "bottom" : V.face ? "face" : "center");
+  var wr = word.getBoundingClientRect(), br = box.getBoundingClientRect();
+  if (pos === "face") {
+    var want = (V.face.y + V.face.h * 0.42) * V.H - (wr.bottom - br.top);
+    box.style.top = Math.max(V.H * 0.05, Math.min(want, V.H * 0.6)) + "px";
+  } else if (pos === "top") box.style.top = (V.vertical ? 12 : 7) + "%";
+  else if (pos === "bottom") box.style.bottom = (V.vertical ? 20 : 8) + "%";
+  else { box.style.top = "50%"; box.style.transform = "translateY(-55%)"; }
+  if (lay === "floor") gsap.set(box, { rotationX: 58, transformOrigin: "50% 100%" });
+  V.autoInk(box, (box.getBoundingClientRect().bottom - 2 * V.u) / V.H);
+
+  if (lay === "floor") {  // vine de departe pe podea și se așază, cu blur de mișcare
+    V.tl.fromTo(word, { z: -fs * 6, opacity: 0, filter: "blur(" + V.blur * 2 + "px)" },
+                { z: 0, opacity: 1, filter: "blur(0px)", duration: .9, ease: "vIn" }, 0);
+    V.tl.fromTo(chars, { yPercent: 30 }, { yPercent: 0, duration: .7, stagger: .03, ease: "vIn" }, 0.05);
+  } else {  // literele se ridică din podea, una după alta, cu o mică depășire; reflexia le urmează oglindit
+    V.tl.fromTo(chars, { rotationX: -95, opacity: 0 }, { rotationX: 0, opacity: 1, duration: .55, stagger: .045, ease: "vPop" }, 0);
+    if (rchars.length) V.tl.fromTo(rchars, { rotationX: -95, opacity: 0 },
+                                   { rotationX: 0, opacity: 1, duration: .55, stagger: .045, ease: "vPop" }, 0);
+  }
+  // lumina alunecă pe fața literelor o dată, după ce s-au așezat (materialul se vede ca material)
+  var faces = word.querySelectorAll(".fc");
+  V.tl.fromTo(faces, { backgroundPosition: "0% 0%" }, { backgroundPosition: "0% 100%", duration: Math.max(1, V.outAt - .5),
+              ease: "power1.inOut" }, 0.3);
+  if (sub) V.reveal(sub, 0.35 + chars.length * 0.04, { y: V.u, duration: .45 });
+  // camera se apropie foarte lent cât stă cuvântul
+  V.tl.fromTo(word, { scale: 1 }, { scale: 1.04, duration: Math.max(.5, V.outAt - .2), ease: "none" }, .2);
+}
+</script>

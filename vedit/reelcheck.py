@@ -10,7 +10,7 @@ from .timeline import Timeline
 
 # blocurile „mari”: un singur element mare pe ecran (skill motion-design, §3)
 BIG = {"stack_title", "kinetic", "headline", "chapter", "stat", "quote", "day_counter", "map", "bars", "line_chart",
-       "compare", "list", "steps", "logo_reveal", "scene_card"}
+       "compare", "list", "steps", "logo_reveal", "scene_card", "extrude", "review", "progress"}
 
 
 @dataclass
@@ -120,6 +120,18 @@ def check(tl: Timeline) -> list[Issue]:
     for m in tl.motion:
         if m.block == "orbit_words" and len(str(m.params.get("text", "")).split()) > 6:
             out.append(Issue("P2", m.start, f"{m.id}: frază de peste 6 cuvinte pe cerc", "taie fraza la ideea ei"))
+    # 10. efectele „de atmosferă” și obiectul 3D se tocesc repede: o dată pe clip, nu ca decor permanent
+    for blk, most, lvl, why in (("particles", 1, "P1", "luminile plutitoare de peste tot sunt clișeu de template"),
+                                ("extrude", 1, "P1", "cuvântul-obiect e tema clipului; al doilea îl ieftinește pe primul"),
+                                ("light_rays", 2, "P2", "razele țin de o scenă, nu de tot clipul")):
+        ms = sorted([m for m in tl.motion if m.block == blk], key=lambda m: m.start)
+        if len(ms) > most:
+            out.append(Issue(lvl, ms[most].start, f"{blk} de {len(ms)} ori: {why}",
+                             f"păstrează-l doar pe cel mai important (motion_remove {', '.join(m.id for m in ms[most:])})"))
+    for m in tl.motion:
+        if m.block in ("light_rays", "particles") and m.end - m.start > 0.6 * dur and dur > 10:
+            out.append(Issue("P1", m.start, f"{m.id} ({m.block}) ține {m.end - m.start:.0f} s din {dur:.0f}",
+                             "pune-l doar pe momentul care îl cere (2-6 s)"))
     order = {"P0": 0, "P1": 1, "P2": 2}
     return sorted(out, key=lambda x: (order[x.level], x.at))
 
@@ -136,7 +148,7 @@ def faces_covered(tl: Timeline, path: str) -> list[Issue]:
     det = get_detector()
     out = []
     for m in tl.motion:
-        if m.behind or not m.scene.get("face") or m.block in ("pixel_wipe", "speed_lines"):
+        if m.behind or not m.scene.get("face") or m.block in ("pixel_wipe", "speed_lines", "light_rays", "particles"):
             continue
         t = m.start + min(0.9, (m.end - m.start) * 0.6)
         fr = grab_frame(path, t, info.width, info.height, width=480)

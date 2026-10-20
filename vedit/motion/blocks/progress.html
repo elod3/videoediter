@@ -1,0 +1,47 @@
+<style>
+  #pg { position: absolute; left: 8%; right: 8%; font-family: var(--font-body); }
+  #row { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: calc(var(--u)*1.4); }
+  #lab { font-size: calc(var(--u)*4); font-weight: 650; }
+  #val { font-family: var(--font-display); font-weight: var(--w-display); font-size: calc(var(--u)*7); line-height: 1;
+         color: var(--accent); font-variant-numeric: tabular-nums; }
+  #track { position: relative; height: calc(var(--u)*2.2); border-radius: 99px; background: rgba(255,255,255,.22);
+           overflow: hidden; }
+  #fill { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; background: var(--accent); border-radius: 99px;
+          transform-origin: left center; }
+  #steps { position: absolute; inset: 0; display: flex; }
+  #steps i { flex: 1; border-right: calc(var(--u)*.5) solid rgba(0,0,0,.35); }
+  #steps i:last-child { border: 0; }
+  #sub { margin-top: calc(var(--u)*1.4); font-size: calc(var(--u)*3.2); }
+</style>
+<script>
+/* progress: bară care se umple până la o valoare (procent sau „pasul 3 din 5”). Pe „suntem la 80%”, „mai e puțin”,
+   „pasul doi”. P.value (0-100, sau pasul cu P.steps), P.from, P.steps (2-10: bara e împărțită în trepte și cifra devine
+   „3/5”), P.label, P.sub, P.position top|center|bottom. */
+function build(V) {
+  var P = V.P;
+  var g = V.el("div", "free"); g.id = "pg";
+  var pos = P.position || (V.face && V.face.y < 0.45 ? "bottom" : "top");
+  g.style.top = (pos === "top" ? (V.vertical ? 0.13 : 0.08) : pos === "center" ? 0.45 : (V.vertical ? 0.64 : 0.72)) * V.H + "px";
+  V.autoInk(g, parseFloat(g.style.top) / V.H + .03);
+  var row = V.el("div", "", g); row.id = "row";
+  var lab = V.text(V.el("span", "", row), P.label || ""); lab.id = "lab";
+  var val = V.el("span", "", row); val.id = "val";
+  var track = V.el("div", "", g); track.id = "track";
+  var fill = V.el("div", "", track); fill.id = "fill";
+  var steps = Math.round(P.steps || 0);
+  if (steps >= 2) { var st = V.el("div", "", track); st.id = "steps"; for (var i = 0; i < steps; i++) V.el("i", "", st); }
+  var sub = P.sub ? V.text(V.el("div", "free-muted", g), P.sub) : null;
+  if (sub) sub.id = "sub";
+  var max = steps >= 2 ? steps : 100;
+  var to = Math.max(0, Math.min(max, P.value)), from = Math.max(0, Math.min(max, P.from || 0));
+  var fmt = function (x) { return steps >= 2 ? Math.round(x) + "/" + steps : Math.round(x) + "%"; };
+  V.text(val, fmt(to)); val.style.minWidth = val.getBoundingClientRect().width + "px"; val.style.textAlign = "right";
+  var o = { v: from };
+  V.reveal([row, track], 0, { y: V.u * 1.2 });
+  V.tl.fromTo(fill, { scaleX: from / max }, { scaleX: to / max, duration: Math.min(1.4, Math.max(.7, V.DUR * .4)),
+              ease: steps >= 2 ? "steps(" + Math.max(1, Math.round(to - from)) + ")" : "power3.out" }, .3);
+  V.tl.fromTo(o, { v: from }, { v: to, duration: Math.min(1.4, Math.max(.7, V.DUR * .4)), ease: "power3.out",
+              onUpdate: function () { V.text(val, fmt(o.v)); } }, .3);
+  if (sub) V.reveal(sub, .6, { y: V.u });
+}
+</script>

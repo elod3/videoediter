@@ -1055,6 +1055,7 @@ def clip_cache(tl: Timeline, assets: dict[str, MediaInfo]) -> dict[str, str]:
         return {}
     import hashlib
     import shutil
+    import threading
     from concurrent.futures import ThreadPoolExecutor
     from pathlib import Path
 
@@ -1088,7 +1089,11 @@ def clip_cache(tl: Timeline, assets: dict[str, MediaInfo]) -> dict[str, str]:
         try:
             run(args, cwd=wd, timeout=max(300.0, float(args[args.index("-t") + 1]) * 40))
             dst.parent.mkdir(parents=True, exist_ok=True)
-            os.replace(os.path.join(wd, "out.mp4"), dst)
+            # /tmp e adesea alt disc (tmpfs) decât VEDIT_HOME: os.replace direct dă EXDEV. Copia merge lângă
+            # destinație, iar redenumirea finală rămâne atomică (alt proces nu vede un mp4 pe jumătate)
+            part = dst.with_name(f".{dst.name}.{os.getpid()}.{threading.get_ident()}.part")
+            shutil.move(os.path.join(wd, "out.mp4"), part)
+            os.replace(part, dst)
         finally:
             shutil.rmtree(wd, ignore_errors=True)
 
