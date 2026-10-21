@@ -78,10 +78,10 @@ function build(V) {
 
   function layout() {
     var f = V.face;
-    // fără poziție cerută și cu o față în cadru: baza cuvântului cade pe frunte, capul acoperă partea de jos
+    // fără poziție cerută și cu o față în cadru: capul acoperă partea de jos a cuvântului (V.headBase)
     if (f && !P.position) {
       var wr = wb.getBoundingClientRect(), br = box.getBoundingClientRect();
-      var want = (f.y + f.h * 0.42) * V.H - (wr.bottom - br.top);
+      var want = V.headBase(wr.height) - (wr.bottom - br.top);
       box.style.bottom = ""; box.style.transform = "";
       box.style.top = Math.max(V.H * 0.05, Math.min(want, V.H * 0.6)) + "px";
     }

@@ -110,6 +110,30 @@ def test_new_blocks_draw(tmp_path, block, params, images):
 
 
 @needs_chrome
+def test_text_blocks_step_off_the_face_and_captions():
+    """Cu _dodge (pus de render când agentul n-a dat `position`), titlul de peste față se mută de pe ea, iar
+    butonul de pe banda subtitrărilor iese de pe bandă."""
+    import cv2
+
+    style = mo.resolve_style("reel", {"accent": "#E0262B"})
+    scene = {"face": [0.36, 0.38, 0.28, 0.14], "luma": [0.3, 0.3, 0.3], "tone": "dark"}
+
+    def ink(block, params, rows):
+        png = mo.still(block, {**params, "_scene": scene}, style, 270, 480, 3.0, 1.8)
+        a = cv2.imdecode(np.frombuffer(png, np.uint8), cv2.IMREAD_UNCHANGED)
+        return (a[rows, :, 3] > 160).mean()
+
+    face = slice(int(0.36 * 480), int(0.54 * 480))
+    caps = slice(int(0.63 * 480), int(0.73 * 480))
+    title = {"text": "Cel mai recunoscut", "shade": False}
+    assert ink("headline", title, face) > 0.02                                  # centrat: peste față
+    assert ink("headline", {**title, "_dodge": True}, face) < 0.005             # mutat
+    cta = {"text": "Urmărește pentru partea 2"}
+    on = ink("cta", cta, caps)
+    assert on > 0.01 and ink("cta", {**cta, "_dodge": True, "_caps": 0.68}, caps) < on * 0.2
+
+
+@needs_chrome
 def test_accent_shifts_inside_block():
     """accent_to: scrisul de mână e roșu înainte de accent_at și albastru după (tot ce folosește var(--accent))."""
     import cv2
@@ -335,6 +359,26 @@ def test_motion_hits_and_sfx_auto(vhome, talking_video):
     p.motion_add("bubble", 1.0, 3.0, {"text": "salut"})
     out = p.sfx_auto(transitions=False, punch_ins=False)
     assert "pop" in out and any(abs(x.at - 1.08) < 0.01 for x in p.tl.sfx)   # pe lovitură, nu pe începutul blocului
+
+
+def test_sfx_auto_keeps_whooshes_apart(vhome, talking_video):
+    """Patru cuvinte mari la 1,6 s unul de altul: nu patru whoosh-uri la rând, dar fiecare lovitură își păstrează
+    impactul (altfel reel_check ar vedea blocuri fără sunet)."""
+    p = Project("dens")
+    p.add_asset(talking_video, "a0")
+    p.add_clip("a0", 0, 8)
+    for k in range(4):
+        p.motion_add("stack_title", 0.5 + k * 1.6, 1.9 + k * 1.6, {"word": f"W{k}"})
+    p.sfx_auto(transitions=False, punch_ins=False)
+    wh = [x.at for x in p.tl.sfx if x.kind == "whoosh"]
+    assert len(wh) == 2 and wh[1] - wh[0] >= 3.5
+    assert sum(x.kind == "impact" for x in p.tl.sfx) == 4
+    p.motion_remove(",".join(m.id for m in p.tl.motion))
+    for k in range(3):   # titlurile au doar whoosh: cele rămase fără el primesc un pop, nu tăcere
+        p.motion_add("headline", 0.5 + k * 1.5, 1.8 + k * 1.5, {"text": f"titlu {k}"})
+    p.sfx_auto(transitions=False, punch_ins=False)
+    assert [x.kind for x in sorted(p.tl.sfx, key=lambda x: x.at)] == ["whoosh", "pop", "pop"]
+    assert "fără sunet" not in p.reel_check()
 
 
 def test_reel_check_flags_slop(vhome, talking_video):

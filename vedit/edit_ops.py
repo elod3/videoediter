@@ -697,10 +697,13 @@ class EditOps:
         tl = self.tl
         plan: list[tuple[str, float, float]] = []
         starts = tl.starts()
+        cuts: set[float] = set()  # whoosh-urile tranzițiilor: nu cad la regula de densitate
         if transitions:
             for c, s in zip(tl.clips[1:], starts[1:]):
                 if c.transition:  # vârful whoosh-ului pe mijlocul tranziției
-                    plan.append(("whoosh", s + c.transition.duration / 2 - sfx_dur("whoosh") / 2, 0))
+                    at = s + c.transition.duration / 2 - sfx_dur("whoosh") / 2
+                    plan.append(("whoosh", at, 0))
+                    cuts.add(round(at, 3))
         if punch_ins:
             for a, b, s in zip(tl.clips, tl.clips[1:], starts[1:]):
                 if not b.transition and a.asset == b.asset and abs(a.crop.zoom - b.crop.zoom) > 0.08:
@@ -729,7 +732,25 @@ class EditOps:
                     dedup[-1] = (k, at, extra)
                 continue
             dedup.append((k, at, extra))
-        plan = sorted((k, round(max(at, 0), 3), extra) for k, at, extra in dedup if at < tl.duration - 0.05)
+        # densitatea (reels-pro §5): sunetele de dinainte de lovitură (whoosh/swipe) la cel puțin 3,5 s unul de altul;
+        # cel de pe o tranziție rămâne mereu, iar loviturile (impact, pop, ding) rămân toate
+        kept: list[tuple[str, float, float]] = []
+        last_lead = -1e9
+        for k, at, extra in dedup:
+            if k in ("whoosh", "swipe") and round(at, 3) not in cuts and at - last_lead < 3.5:
+                continue
+            if k in ("whoosh", "swipe"):
+                last_lead = at
+            kept.append((k, at, extra))
+        if graphics:  # un bloc rămas fără niciun sunet (titlurile au doar whoosh) primește un pop discret pe intrare
+            from .motion import hits
+
+            for mv in tl.motion:
+                hs = hits(mv.block, mv.params, mv.start, mv.end - mv.start)
+                if hs and not any(abs(a - h[1]) < 0.3 for _, a, _ in kept for h in hs):
+                    kept.append(("pop", hs[0][1] + 0.15, -4))
+            kept.sort(key=lambda x: x[1])
+        plan = sorted((k, round(max(at, 0), 3), extra) for k, at, extra in kept if at < tl.duration - 0.05)
         with self.edit() as tl:
             tl.sfx = [x for x in tl.sfx if not x.id.startswith("xa")]
             used = {x.id for x in tl.sfx}

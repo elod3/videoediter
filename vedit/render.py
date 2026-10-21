@@ -349,7 +349,7 @@ def motion_frames(tl: Timeline, assets: dict[str, MediaInfo], W: int, H: int, jo
     Cu `jobs` (o listă), doar adună ce e de randat, pentru prerender_frames."""
     from pathlib import Path
 
-    from .motion import image_file, render_frames, resolve_style
+    from .motion import DODGE, image_file, render_frames, resolve_style
     from .motion.engine import cache_key
 
     root = Path(os.environ.get("VEDIT_HOME", "./vedit_projects")).resolve() / ".motion"
@@ -364,6 +364,11 @@ def motion_frames(tl: Timeline, assets: dict[str, MediaInfo], W: int, H: int, jo
             base["_track"] = mv.track
         if mv.scene:
             base["_scene"] = mv.scene
+        if mv.block in DODGE and not mv.behind and "position" not in mv.params and not mv.full \
+                and not mv.params.get("full"):
+            base["_dodge"] = True   # se mută singur de pe față și de pe subtitrări (runtime/vedit.js: dodgeFace)
+        if any(c.start < mv.end and c.end > mv.start for c in tl.captions):  # unde stau subtitrările cât ține blocul
+            base["_caps"] = tl.caption_y or (0.68 if H > W else 0.8)
         for layer in motion_layers(mv):
             params = {**base, "_layer": layer} if layer != "all" else base
             key = cache_key(mv.block, params, style, W, H, tl.fps, dur, imgs)

@@ -87,7 +87,7 @@ function build(V) {
   var pos = P.position || (lay === "floor" ? "bottom" : V.face ? "face" : "center");
   var wr = word.getBoundingClientRect(), br = box.getBoundingClientRect();
   if (pos === "face") {
-    var want = (V.face.y + V.face.h * 0.42) * V.H - (wr.bottom - br.top);
+    var want = V.headBase(wr.height) - (wr.bottom - br.top);
     box.style.top = Math.max(V.H * 0.05, Math.min(want, V.H * 0.6)) + "px";
   } else if (pos === "top") box.style.top = (V.vertical ? 12 : 7) + "%";
   else if (pos === "bottom") box.style.bottom = (V.vertical ? 20 : 8) + "%";

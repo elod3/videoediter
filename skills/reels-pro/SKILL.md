@@ -24,6 +24,11 @@ face închis pe fundal deschis, iar cuvintele și cardurile ocolesc fața.
 4. O culoare de accent per scenă, luată din cadru (haina, fundalul, brandul); restul alb/negru. Maxim un accent
    pe cadru.
 
+Blocurile cu text (headline, stat, kinetic, quote, grafice, cta, review...) **fără `position`** se mută singure de pe
+față și de pe banda subtitrărilor. Dai `position` doar când vrei exact acolo. Cuvântul uriaș din spate
+(`stack_title`, `extrude`) fără `position` își pune singur baza astfel încât capul să acopere ~30% din litere.
+`sfx_auto` ține whoosh-urile la cel puțin 3,5 s unul de altul; un bloc rămas fără sunet primește un pop discret.
+
 ## 1. Cele 3 registre (obligatoriu la orice text mare)
 | registru | rol | proporție | exemplu |
 |---|---|---|---|

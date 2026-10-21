@@ -199,6 +199,11 @@ BLOCK_HELP: dict[str, dict] = {
     },
 }
 
+# Blocurile cu text care, fără `position` dată, se mută singure de pe față (runtime: dodgeFace). Restul fie ocolesc
+# fața prin construcție (bubble, orbit_words, review...), fie stau intenționat peste/în spatele ei.
+DODGE = {"headline", "stat", "kinetic", "quote", "line_chart", "bars", "list", "compare", "steps", "day_counter",
+         "map", "notification", "cta", "image_card", "lower_third", "progress", "comment_reply", "review"}
+
 ICONS = ("bell", "plus", "link", "phone", "cart", "check", "star", "bolt", "chat", "play")
 
 

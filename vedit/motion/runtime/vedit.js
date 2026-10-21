@@ -58,6 +58,12 @@
         var b = V.luma[Math.min(2, Math.max(0, Math.floor((yFrac == null ? .5 : yFrac) * 3)))];
         if (b > 0.62) e.classList.add("on-light");
       },
+      // unde cade baza cuvântului uriaș pus în spatele capului (px): capul (creștetul e cam la un sfert din fața
+      // detectată deasupra ei) acoperă ~30% din înălțimea literelor; niciodată mai jos de mijlocul feței
+      headBase: function (wordH) {
+        var f = V.face;
+        return Math.min((f.y - 0.25 * f.h) * H + 0.3 * wordH, (f.y + 0.42 * f.h) * H);
+      },
       outAt: Math.max(0.3, DUR - outDur), outDur: outDur, noExit: false,
       blur: (S.blur_in == null ? 1.2 : S.blur_in) * u, stagger: S.stagger == null ? 0.06 : S.stagger,
       img: function (key) { return D.images && D.images[key] ? D.images[key] : null; },
@@ -132,6 +138,64 @@
     };
     window.V = V;
 
+    // Blocul fără `position` dată de agent, așezat (chiar înainte de ieșire), nu stă peste față și nici peste
+    // subtitrări (P._caps = centrul lor): conținutul lui se mută în cel mai apropiat gol liber pe verticală; dacă nu
+    // încape nicăieri, se micșorează în golul cel mai mare (cel mult la 80%). Fundalurile pe tot cadrul rămân pe loc.
+    function dodgeFace() {
+      var stage = document.getElementById("stage");
+      tl.seek(Math.max(0, V.outAt - 0.02), false);
+      var move = [], box = null;
+      Array.prototype.slice.call(stage.children).forEach(function (e) {
+        var r = e.getBoundingClientRect();
+        if (r.width * r.height <= 0.8 * W * H) move.push(e);  // fundalurile pe tot cadrul rămân pe loc
+      });
+      move.forEach(function (m) {  // cutia a tot ce se vede din elementele mutate (copiii pot ieși din părinte)
+        [m].concat(Array.prototype.slice.call(m.querySelectorAll("*"))).forEach(function (e) {
+          var r = e.getBoundingClientRect();
+          if (r.width < 1 || r.height < 1 || parseFloat(getComputedStyle(e).opacity) < 0.05) return;
+          box = box ? { x0: Math.min(box.x0, r.left), y0: Math.min(box.y0, r.top), x1: Math.max(box.x1, r.right),
+                        y1: Math.max(box.y1, r.bottom) } : { x0: r.left, y0: r.top, x1: r.right, y1: r.bottom };
+        });
+      });
+      tl.seek(0, false);
+      if (!box || !move.length) return;
+      // benzile interzise pe verticală: fața (doar dacă blocul o atinge pe orizontală) și subtitrările
+      var pad = 0.025 * H, f = V.face || { x: 0, y: -1, w: 0, h: 0 }, bad = [];  // fără față: doar subtitrările
+      var fx0 = f.x * W, fx1 = (f.x + f.w) * W, fy0 = f.y * H - pad, fy1 = (f.y + f.h) * H + pad;
+      var ox = Math.max(0, Math.min(box.x1, fx1) - Math.max(box.x0, fx0));
+      var oy = Math.max(0, Math.min(box.y1, fy1) - Math.max(box.y0, fy0));
+      if (V.face && ox * oy >= 0.08 * (fx1 - fx0) * (fy1 - fy0)) bad.push([fy0, fy1]);  // sub 8% = atinge doar marginea
+      if (P._caps && box.y0 < (P._caps + 0.06) * H && box.y1 > (P._caps - 0.06) * H)
+        bad.push([(P._caps - 0.07) * H, (P._caps + 0.07) * H]);
+      if (!bad.length) return;
+      if (V.face && ox > 0) bad.push([fy0, fy1]);  // mutat, nu trebuie să ajungă nici pe față
+      if (P._caps) bad.push([(P._caps - 0.07) * H, (P._caps + 0.07) * H]);
+      bad.sort(function (p, q) { return p[0] - q[0]; });
+      var zones = [], y = 0.04 * H;  // golurile dintre benzile interzise
+      bad.forEach(function (r) { if (r[0] - y > 0.06 * H) zones.push({ a: y, b: r[0] }); y = Math.max(y, r[1]); });
+      if (0.96 * H - y > 0.06 * H) zones.push({ a: y, b: 0.96 * H });
+      if (!zones.length) return;
+      var bh = box.y1 - box.y0, z, s = 1;
+      var at = function (q, sc) { return Math.min(Math.max(box.y0, q.a), q.b - bh * sc); };  // cel mai aproape de loc
+      var fits = zones.filter(function (q) { return q.b - q.a >= bh; });
+      if (fits.length) {
+        fits.sort(function (p, q) { return Math.abs(at(p, 1) - box.y0) - Math.abs(at(q, 1) - box.y0); });
+        z = fits[0];
+      } else {
+        zones.sort(function (p, q) { return (q.b - q.a) - (p.b - p.a); });
+        z = zones[0];
+        s = Math.max(0.8, (z.b - z.a) / bh);  // mai mic de atât textul mic nu se mai citește pe telefon
+      }
+      // dacă nici așa nu încape, depășește spre marginea cadrului, nu spre față
+      var top = Math.max(0.03 * H, at(z, s));
+      var wrap = document.createElement("div");
+      wrap.id = "dodge";
+      wrap.style.cssText = "position:absolute;inset:0;transform-origin:" + ((box.x0 + box.x1) / 2) + "px " + box.y0 +
+        "px;transform:translateY(" + (top - box.y0) + "px) scale(" + s + ")";
+      stage.appendChild(wrap);
+      move.forEach(function (e) { wrap.appendChild(e); });
+    }
+
     var go = function () {
       try {
         if (typeof window.build !== "function") throw new Error("blocul nu are build(V)");
@@ -143,6 +207,7 @@
           tl.fromTo(document.documentElement, { "--accent": getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() },
                     { "--accent": P.accent_to, duration: 0.35, ease: "power2.inOut" }, at0);
         }
+        if (P._dodge && (V.face || P._caps) && !(P._track || []).length) dodgeFace();
         if (!V.noExit) {
           tl.to("#stage", { opacity: 0, filter: "blur(" + (0.8 * u) + "px)", y: -1.2 * u, duration: outDur, ease: "vOut" },
             V.outAt);

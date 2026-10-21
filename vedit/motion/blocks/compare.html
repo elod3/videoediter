@@ -4,14 +4,14 @@
   #cards { position: relative; display: flex; gap: calc(var(--u)*2.4); }
   .vert #cards { flex-direction: column; }
   .card { flex: 1; padding: calc(var(--u)*3) calc(var(--u)*3.4); position: relative; overflow: hidden; }
-  .lab { font-size: calc(var(--u)*3); color: var(--muted); letter-spacing: .06em; text-transform: uppercase; font-weight: 700; }
+  .lab { font-size: calc(var(--u)*3.4); color: var(--muted); letter-spacing: .06em; text-transform: uppercase; font-weight: 700; }
   .val { font-size: calc(var(--u)*8); margin-top: calc(var(--u)*1); }
   .win { outline: calc(var(--u)*.45) solid var(--accent); }
   .win .lab { color: var(--accent); }
   .lose .val { opacity: .55; }
   #vs { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); width: calc(var(--u)*8); height: calc(var(--u)*8);
         border-radius: 50%; background: var(--ink); color: var(--bg); display: grid; place-items: center; font-weight: 800;
-        font-size: calc(var(--u)*2.8); z-index: 2; }
+        font-size: calc(var(--u)*3.2); z-index: 2; }
 </style>
 <script>
 /* compare: două carduri (înainte / după, noi / ei). Câștigătorul primește conturul de accent. */
