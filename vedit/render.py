@@ -273,16 +273,42 @@ def _join(tl: Timeline, W: int = 1080) -> list[str]:
 ASSETS: ContextVar[dict] = ContextVar("vedit_assets", default={})
 
 
-def subject_xform(c: Clip, W: int, H: int, fps: float) -> tuple[str, str]:
+def _moved(c: Clip) -> bool:
+    b = c.bg
+    return bool(b) and b.mode in ("color", "asset", "studio", "silhouette") and \
+        (b.scale < 0.999 or abs(b.x - 0.5) > 1e-3 or abs(b.y - 1.0) > 1e-3)
+
+
+def wide_subject(tl: Timeline, c: Clip, m: MediaInfo, W: int, H: int, pix: str = "") -> str:
+    """Încadrarea persoanei micșorate FIXE (fără `move`), luată direct dintr-o fereastră mai mare din sursă.
+    Micșorată ca imagine, fereastra verticală (9:16 dintr-un 16:9) și-ar arăta marginile în mijlocul cadrului:
+    umerii și mâinile tăiate drept. Aici fereastra e cât tot cadrul final, deci persoana se termină doar unde se
+    termină sursa (sau la marginea cadrului); ce iese din sursă e transparent. Gol când nu se aplică."""
+    b = c.bg
+    if tl.fill != "crop" or not _moved(c) or b.move > 0:
+        return ""
+    cw, ch, x, y = crop_box(m.width, m.height, tl.width, tl.height, c)
+    s = b.scale
+    ww, wh = _even(cw / s), _even(ch / s)
+    # colțul ferestrei mari: cadrul vechi (cw x ch) ajunge, scalat cu s, cu baza-centru în (b.x, b.y)
+    x0, y0 = round(x + cw * (0.5 - b.x / s)) // 2 * 2, round(y + ch * (1 - b.y / s)) // 2 * 2
+    pl, pt = max(0, -x0), max(0, -y0)
+    pw, ph = _even(max(m.width, x0 + ww) + pl), _even(max(m.height, y0 + wh) + pt)
+    pad = f"pad={pw}:{ph}:{pl}:{pt}:color=black," if (pw, ph) != (m.width, m.height) else ""
+    return (f"{pad}crop={ww}:{wh}:{x0 + pl}:{y0 + pt},{f'format={pix},' if pix else ''}scale={W}:{H}"
+            + _zoom_anim(c, W, H))
+
+
+def subject_xform(c: Clip, W: int, H: int, fps: float, wide: bool = False) -> tuple[str, str]:
     """Persoana micșorată / mutată peste fundal (Background.scale/x/y/move), într-un cadru de mărime FIXĂ (filtrele
     de după nu suportă cadre care își schimbă mărimea). Întoarce (filtrul, de aplicat pe imaginea cu alfa a
     persoanei; gol dacă nu se mută) și linia picioarelor ca expresie în t (pentru umbra de contact).
     Aceeași geometrie la imagine și la persoana pusă din nou peste blocurile din spatele ei."""
     b = c.bg
-    moved = bool(b) and b.mode in ("color", "asset", "studio", "silhouette") and \
-        (b.scale < 0.999 or abs(b.x - 0.5) > 1e-3 or abs(b.y - 1.0) > 1e-3)
-    if not moved:
+    if not _moved(c):
         return "", f"{H * (b.foot if b else 1.0):.1f}"
+    if wide:  # persoana e deja pusă la locul ei de wide_subject; rămâne doar linia picioarelor
+        return "", f"{b.y * H - H * (1 - b.foot) * b.scale:.1f}"
 
     def ease(var: str) -> str:  # 0 -> 1 în b.move secunde, ease out cubic; fără move, direct la țintă
         return f"(1-pow(1-min({var}/{b.move:.3f},1),3))" if b.move > 0 else "1"
@@ -660,7 +686,8 @@ def build_command(tl: Timeline, assets: dict[str, MediaInfo], out_path: str, *,
             vm = assets[aid]
             t_in = tl.angle_time(c, aid, c.src_in)
             vi = add_input(media_path(tl, aid, vm), t_in, src_d)
-            pc = precrop(c, vm)
+            wide = wide_subject(tl, c, vm, W, H)
+            pc = None if wide else precrop(c, vm)
             src = hide(str(k), c, aid, vm, vi, t_in, src_d, pc)
             fc, fvm = cropped(c, vm, pc)
             mcut = f"crop={pc[0]}:{pc[1]}:{pc[2]}:{pc[3]}," if pc else ""
@@ -668,8 +695,9 @@ def build_command(tl: Timeline, assets: dict[str, MediaInfo], out_path: str, *,
                 if aid not in tl.mattes or not os.path.exists(tl.mattes[aid]):
                     raise ValueError(f"lipsește masca persoanei pentru {aid}: rulează background pe {c.id}")
                 mi = add_input(os.path.abspath(tl.mattes[aid]), t_in, src_d)
-                frame = _frame(tl, fc, fvm, W, H)
-                filters.append(f"{src}{speed}{_lut(tl, aid)}{_frame(tl, fc, fvm, W, H, 'yuv420p')},setsar=1,fps={tl.fps:g},format=yuv420p[fg{k}]")
+                frame = wide or _frame(tl, fc, fvm, W, H)
+                fgf = wide_subject(tl, c, vm, W, H, "yuv420p") or _frame(tl, fc, fvm, W, H, "yuv420p")
+                filters.append(f"{src}{speed}{_lut(tl, aid)}{fgf},setsar=1,fps={tl.fps:g},format=yuv420p[fg{k}]")
                 filters.append(f"[{mi}:v]{speed}scale={vm.width}:{vm.height},{mcut}{frame},fps={tl.fps:g},format=gray[mk{k}]")
                 if c.bg.mode in ("blur", "bw", "dim"):
                     look = {"blur": f"gblur=sigma={min(W, H) * 0.03:.1f}",
@@ -702,7 +730,7 @@ def build_command(tl: Timeline, assets: dict[str, MediaInfo], out_path: str, *,
                     fg = f"fg{k}"
                 filters.append(f"[{fg}][mk{k}]alphamerge[fa{k}]")
                 b = c.bg
-                xf, foot = subject_xform(c, W, H, tl.fps)
+                xf, foot = subject_xform(c, W, H, tl.fps, bool(wide))
                 if b.mode in ("studio", "color") or xf:
                     filters.append(f"[fa{k}]{xf or 'null'},split[fpz{k}][fs{k}]")
                     if b.mode in ("studio", "color"):
@@ -884,11 +912,12 @@ def build_command(tl: Timeline, assets: dict[str, MediaInfo], out_path: str, *,
             vm = assets[aid]
             t_in = tl.angle_time(c, aid, c.src_in)
             src_d = c.src_out - c.src_in
-            pc = precrop(c, vm)
+            wide = wide_subject(tl, c, vm, W, H)
+            pc = None if wide else precrop(c, vm)
             mi = add_input(os.path.abspath(tl.mattes[aid]), t_in, src_d)
             speed = _setpts(c)
             fc, fvm = cropped(c, vm, pc)
-            frame = _frame(tl, fc, fvm, W, H)
+            frame = wide or _frame(tl, fc, fvm, W, H)
             mcut = f"crop={pc[0]}:{pc[1]}:{pc[2]}:{pc[3]}," if pc else ""
             sil = ",lutrgb=r=0:g=0:b=0" if c.bg and c.bg.mode == "silhouette" else ""
             if c.id in solo and not c.fx and not c.nodes and not c.bg:
@@ -899,10 +928,11 @@ def build_command(tl: Timeline, assets: dict[str, MediaInfo], out_path: str, *,
             else:
                 pi = add_input(media_path(tl, aid, vm), t_in, src_d)
                 psrc = hide(f"p{k}", c, aid, vm, pi, t_in, src_d, pc)
-                filters.append(f"{psrc}{speed}{_lut(tl, aid)}{_frame(tl, fc, fvm, W, H, 'yuv420p')},setsar=1,"
+                pff = wide_subject(tl, c, vm, W, H, "yuv420p") or _frame(tl, fc, fvm, W, H, "yuv420p")
+                filters.append(f"{psrc}{speed}{_lut(tl, aid)}{pff},setsar=1,"
                                f"fps={tl.fps:g},format=yuv420p{sil}[pf{k}]")
             filters.append(f"[{mi}:v]{speed}scale={vm.width}:{vm.height},{mcut}{frame},fps={tl.fps:g},format=gray[pm{k}]")
-            xf, _ = subject_xform(c, W, H, tl.fps)  # aceeași mutare ca în imagine
+            xf, _ = subject_xform(c, W, H, tl.fps, bool(wide))  # aceeași mutare ca în imagine
             filters.append(f"[pf{k}][pm{k}]alphamerge{',' + xf if xf else ''},setpts=PTS+{s:.3f}/TB[pa{k}]")
             # doar cât se vede ceva în spate și NU în ferestrele de tranziție (acolo imaginea e amestecul a două
             # clipuri care se mișcă; persoana pusă fix peste el ar apărea dublată)

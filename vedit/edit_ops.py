@@ -5,6 +5,7 @@ Mixin pentru Project (aceleași reguli: orice mutație prin `self.edit()`, erori
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import shutil
@@ -643,7 +644,12 @@ class EditOps:
             render_tl(sub, self.s.assets, mp4, preview=True)
             out = self.dir / "renders" / f"{name}.png"
             out.parent.mkdir(parents=True, exist_ok=True)
-            run(["-y", "-ss", f"{max(t - a, 0):.3f}", "-i", mp4, "-frames:v", "1", "-update", "1", str(out)], timeout=60)
+            out.unlink(missing_ok=True)  # un cadru vechi cu același nume ar ascunde o extragere ratată
+            # pe începutul cadrului: între ultimele două cadre (o tăietură care nu cade pe cadru) ffmpeg nu dă nimic
+            ss = math.floor(max(t - a, 0) * tl.fps + 1e-6) / tl.fps
+            run(["-y", "-ss", f"{ss:.4f}", "-i", mp4, "-frames:v", "1", "-update", "1", str(out)], timeout=60)
+            if not out.exists():
+                raise RuntimeError(f"cadrul de la {t:.2f}s nu s-a putut extrage")
         return str(out)
 
     def motion_preview(self, mid: str, at: float = -1) -> str:

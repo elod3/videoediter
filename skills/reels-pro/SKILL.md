@@ -153,6 +153,9 @@ rapidă de 3-5 cuvinte, cu persoana mică sau în cadru larg. Max o dată pe cli
   `mode="silhouette"` = persoana neagră plină pe alb (momentul grafic, max o dată).
 - Persoana micșorată și mutată: `scale` 0.5-0.8, `x` (centrul), `y` (unde îi stau picioarele), `move` (în câte
   secunde alunecă acolo, cu ease). Merge doar pe color / asset / studio / silhouette.
+- Interviu 16:9 pe vertical: persoana micșorată FIX (fără `move`) se ia dintr-o fereastră din sursă cât tot cadrul,
+  deci umerii și mâinile ies din cadru pe margini, nu se termină drept în mijloc. `scale` 0.6-0.7, `y=1.0` lasă
+  ~40% liber sus pentru cuvântul uriaș și titluri („aerisit”). Cu `move` > 0 rămâne vechiul decupaj.
 - Contrast mai mare, negrii mai adânci, accent cald pe contur: `color_grade(asset, preset="cinematic",
   contrast=1.2, teal_orange=0.5)`.
 - Vignetă + bloom: `clip_nodes` cu `vignette` și `glow(threshold 0.8, intensity 0.4)`, sau `clip_fx(effects="vignette")`.

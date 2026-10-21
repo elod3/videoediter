@@ -184,6 +184,30 @@ def test_studio_background_and_moved_person(vhome, seg_assets, monkeypatch):
     assert (sil[5:40, 400:540] > 230).all(axis=2).mean() > 0.9 and (sil[torso] < 40).all(axis=2).mean() > 0.6
 
 
+def test_shrunk_person_keeps_the_whole_source():
+    """Persoana micșorată pe vertical dintr-un 16:9: fereastra din sursă e cât tot cadrul final (umerii nu se
+    termină drept în mijlocul imaginii); deasupra sursei, fereastra iese în afară și e completată transparent."""
+    import re
+
+    from vedit.probe import MediaInfo
+    from vedit.render import subject_xform, wide_subject
+    from vedit.timeline import Background, Clip, Crop, Timeline
+
+    m = MediaInfo(path="x.mp4", duration=10, width=1920, height=1080, has_video=True)
+    tl = Timeline(width=1080, height=1920)
+    c = Clip(id="c0", asset="a0", src_in=0, src_out=5, crop=Crop(cx=0.4),
+             bg=Background(mode="studio", scale=0.5, x=0.5, y=1.0, foot=1.0))
+    f = wide_subject(tl, c, m, 1080, 1920)
+    pad = re.search(r"pad=(\d+):(\d+):(\d+):(\d+)", f)
+    ww, wh, x0, y0 = map(int, re.search(r"crop=(\d+):(\d+):(\d+):(\d+)", f).groups())
+    assert abs(ww - 2 * 1080 * 9 / 16) <= 4 and wh == 2160          # de două ori fereastra veche, pe ambele laturi
+    assert int(pad.group(4)) == 1080 and y0 + wh == 1080 + 1080      # baza ferestrei = baza sursei, sus transparent
+    assert abs(x0 - int(pad.group(3)) + ww / 2 - 0.4 * 1920) <= 4    # centrată tot pe vorbitor
+    assert subject_xform(c, 1080, 1920, 30, wide=True) == ("", "1920.0")
+    c.bg.move = 0.5   # alunecarea spre loc rămâne pe drumul vechi (imaginea scalată în timp)
+    assert wide_subject(tl, c, m, 1080, 1920) == "" and subject_xform(c, 1080, 1920, 30)[0]
+
+
 def test_agency_transitions_render(vhome, talking_video):
     p = Project("tr")
     p.add_asset(talking_video, "a0")
