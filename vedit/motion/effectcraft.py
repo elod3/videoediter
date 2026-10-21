@@ -144,7 +144,7 @@ def _style_vars(style: dict) -> dict:
         "accent2": c.get("accent2") or c.get("accent") or "#f5c542",
         "bg2": c.get("bg2") if str(c.get("bg2", "")).startswith("#") else (c.get("bg") or "#0b0d10"),
         "tempo": style.get("tempo") or "chill", "posterize": int(style.get("posterize") or 0),
-        "grain": float(style.get("grain") or 0),
+        "grain": float(style.get("grain") or 0), "font_light_ps": "InterTight-Medium",
     }
 
 

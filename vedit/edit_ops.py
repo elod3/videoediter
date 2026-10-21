@@ -752,7 +752,11 @@ class EditOps:
         # tempo-ul look-ului (styles/*.json): chill = sunete rare și discrete, hyper = sunet pe aproape orice mișcare
         from . import motion as mo
 
-        tempo = mo.styles_list().get(tl.motion_style, {}).get("tempo", "")
+        look = mo.styles_list().get(tl.motion_style, {})
+        tempo = look.get("tempo", "")
+        sparse = look.get("sfx_profile") == "sparse"
+        if sparse:  # Iman: fără pop / click pe cuvinte; rămân loviturile joase, whoosh-urile de scenă, riserele
+            dedup = [x for x in dedup if x[0] not in ("pop", "click")]
         gap = {"chill": 4.5, "hyper": 1.2}.get(tempo, 3.5)
         soft = {"chill": -2.0, "hyper": 1.0}.get(tempo, 0.0)
         dedup = [(k, at, extra + (soft if k in ("pop", "click", "swipe") else 0)) for k, at, extra in dedup]
@@ -764,7 +768,7 @@ class EditOps:
             if k in ("whoosh", "swipe"):
                 last_lead = at
             kept.append((k, at, extra))
-        if graphics:  # un bloc rămas fără niciun sunet (titlurile au doar whoosh) primește un pop discret pe intrare
+        if graphics and not sparse:  # un bloc rămas fără sunet (titlurile au doar whoosh) primește un pop discret
             from .motion import hits
 
             for mv in tl.motion:

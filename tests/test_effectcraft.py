@@ -144,3 +144,32 @@ def test_canvas_and_phrase_render():
     cb = cv2.imdecode(np.frombuffer(b, np.uint8), cv2.IMREAD_UNCHANGED)
     assert ca.ndim == 3 and (ca.shape[2] == 3 or ca[..., 3].min() == 255)   # canvas: pe tot ecranul, opac
     assert 0 < (cb[..., 3] > 0).mean() < 0.9                 # fraza: text peste video, restul transparent
+
+
+def test_sparse_looks_skip_word_pops_and_music_lifts_on_full_scenes(vhome, talking_video):
+    from vedit.render import _music_lift
+
+    p = Project("sparse")
+    p.add_asset(talking_video, "a0")
+    p.add_clip("a0", 0, 8)
+    p.motion_add("ae_phrase", 0.5, 3.0, {"text": "nu pentru *bani* ci pentru timp", "times": [0, 0.3, 0.6, 0.9, 1.2]})
+    p.motion_add("ae_canvas", 3.5, 7.5, {"stops": ["unu", "doi"], "times": [0, 2]})
+    p.motion_style_set("hyper", palette="")
+    p.sfx_auto()
+    assert any(x.kind == "pop" for x in p.tl.sfx)
+    p.motion_style_set("iman_paper", palette="")
+    p.sfx_auto()
+    kinds = [x.kind for x in p.tl.sfx]
+    assert "pop" not in kinds and "click" not in kinds and "impact" in kinds   # thump-uri, nu pop-uri
+    lift = _music_lift(p.tl)
+    assert "3.500" in lift and "7.500" in lift and "eval=frame" in lift
+
+
+@needs_ec
+def test_ticker_renders():
+    import cv2
+
+    png = ec.still("ae_ticker", {"phrases": ["*unu* doi", "*trei* patru"]}, mo.resolve_style("iman_neon"),
+                   270, 480, 4.0, 1.0)
+    a = cv2.imdecode(np.frombuffer(png, np.uint8), cv2.IMREAD_UNCHANGED)
+    assert 0.002 < (a[..., 3] > 0).mean() < 0.2

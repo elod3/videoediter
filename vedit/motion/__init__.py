@@ -244,7 +244,7 @@ def hits(block: str, params: dict, start: float, dur: float) -> list[tuple[str, 
             for i in range(1, n):
                 fly = min(1.0, (times[i] - times[i - 1]) * 0.6)
                 out.append(("whoosh", start + times[i] - fly / 2 - 0.38, -2))
-                out.append(("pop", start + times[i] + 0.05, -7))
+                out.append(("impact", start + times[i] + 0.05, -8))   # thump-ul scurt de la sosire (Iman 2024)
             return out
         if spec.get("hits") == "times":   # pe cuvintele spuse: impact pe cele din emphasis, pop din două în două
             words = str(P.get("text", "")).split()

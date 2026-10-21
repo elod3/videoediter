@@ -47,5 +47,6 @@
  "font_special": "Cormorant Garamond",
  "font_caption": "Inter Tight",
  "tempo": "chill",
- "posterize": 15
+ "posterize": 15,
+ "sfx_profile": "sparse"
 }

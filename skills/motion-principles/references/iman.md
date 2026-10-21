@@ -76,9 +76,46 @@ sunt măsurate pe cadre; ce ține de sunet vine din tutoriale, nu din măsurare.
   EXACT pe trecerea dintre scene. Editorii pun camera pe două null-uri (null stacking) ca să fie lină.
 - Marginile imaginilor sunt topite în fundal (linear wipe cu feather), fiecare scenă are fraza ei + o linie.
 
-## Sunetul (din tutoriale și din ce se aude des în stil)
+## 2024: motion graphics-ul de vârf (`iman_neon`, `iman_cobalt`, `ae_canvas look=glass`, `ae_ticker`)
 
-Nu l-am putut măsura (browserul blochează sunetul fără un click real). Ce spun editorii: whoosh pe fiecare zbor de
-cameră, cu vârful pe trecere; „pop”/click discret pe cuvintele care apar; riser scurt înainte de o dezvăluire;
-impact jos (sub boom) doar pe dezvăluirile mari; muzica coborâtă sub voce, aproape ambientală. În era 2026, aproape
-fără sfx: atmosferă (oraș, cameră) și muzică.
+Măsurat pe „It's Boring, But Will Make Even Beginners Millionaires” și „7 Steps To UnFu*k Your Life”
+(clipuri descărcate, primele 4 minute, 10 cadre/s pe momentele cu grafică):
+
+- **O lume de o singură culoare** pe fiecare clip: totul roșu (stock filmat în roșu, labirint văzut de sus cu
+  N/E/W, mâna cu triunghiuri numerotate, silueta la microfon, gema ilustrată) sau totul albastru (personaje 3D fără
+  față, oraș, tunel, săgeți neon). Studioul are aceleași două culori în neon.
+- **Cardurile de sticlă** (UnFu*k): card mat cu colțuri rotunde, numărul deasupra, pe o podea cu grilă și un oraș în
+  fundal; camera stă pe cardul 1, alunecă la dreapta spre cardul 2, textul cardului se scrie cuvânt cu cuvânt,
+  îngroșat amestecat cu subțire („CUT OUT THE / **BAD HABIT** / FRIENDS”).
+- **Trenul de text** (It's Boring): peste un B-roll roșu se desenează o linie subțire pe toată lățimea; fraza
+  („**THE HARD WORK** they put in”) alunecă din stânga pe linie, următoarea o împinge afară prin dreapta.
+- **Mâna numerotată**: camera stă aproape pe un deget, triunghiul se desenează, cifra apare; panoramare rapidă la
+  degetul următor; la final zoom out pe toată mâna cu cele 5 cifre.
+- **Cifra mare care se scrie** („$1,000,000|”): typewriter cu cursor care clipește, alb italic gros, cu o etichetă
+  roșie în formă de pastilă deasupra.
+- Text jos-stânga peste vorbitor, alb gros („WHEN IT RAINS, IT POURS”), tranziții glitch scurte între idei.
+
+## 2025: cinematic
+
+„Disappear And Come Back Unrecognizable”: sală/garaj teal întunecat, montaje stock alb-negru în format de cinema,
+punch-in-uri, aproape nicio grafică (un text scris de mână, auriu). „Laziest Way To Make Money Online”: spot pe
+fundal negru, interfețe aurii (bară de căutare care se scrie singură), foaie de hârtie filmată de sus pe care o
+mână reală desenează peste grafice tipărite.
+
+## Sunetul (măsurat: vocea separată cu Demucs, spectrograma restului sub cadre)
+
+| ce | 2024 (motion graphics) | 2025 (cinematic) |
+|---|---|---|
+| muzica sub voce (RMS, cât vorbește) | −22…−24 dB | −33 dB |
+| efecte pe cuvintele care apar / typewriter / text care alunecă | **niciunul** | niciunul |
+| cifră / element numărat care apare | **thump**: lovitură joasă, scurtă (~0,3 s), cu frecvența care coboară, exact pe cadrul apariției | — |
+| intrarea într-o scenă pe tot ecranul | un singur sunet pe tăietură, apoi **muzica devine mai plină** | sunete reale din cadru (doza care se deschide) |
+
+Muzica sub voce, pe ani (mediana RMS cât vorbește, primele 4 minute): 2023 „7 Principles” −18 dB, 2024 „5 Money
+Principles” −22, „It's Boring” −22, „UnFu*k” −24, 2025 „Laziest Way” −26, „Disappear” −33, 2026 vlogul −39. Cu cât
+editul e mai cinematic, cu atât muzica e mai jos. Pentru un reel cu motion graphics: −20…−24 dB sub voce.
+
+Concluzia: la Iman, **muzica e sound design-ul**. Efectele sunt rare și grele (thump-uri pe ce se numără, unul la
+intrarea în scenă), niciodată pop-uri pe fiecare cuvânt. În vedit: look-urile `iman_*` și `film` au
+`sfx_profile: "sparse"` (sfx_auto nu mai pune pop / click), `ae_canvas` pune un thump la sosirea pe fiecare stație,
+iar muzica urcă 4 dB pe scenele pe tot ecranul (`render._music_lift`).

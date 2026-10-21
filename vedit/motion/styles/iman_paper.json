@@ -47,5 +47,6 @@
  "font_special": "Playfair Display",
  "font_caption": "Inter Tight Italic",
  "tempo": "chill",
- "posterize": 0
+ "posterize": 0,
+ "sfx_profile": "sparse"
 }

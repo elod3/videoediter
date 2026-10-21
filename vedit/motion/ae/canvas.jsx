@@ -1,5 +1,5 @@
 // @help: lumea pe canvas (Iman 2023-2026): 2-6 „stații” (o poză din images card1..card6 cu fraza ei, sau doar fraza) așezate într-un spațiu 3D mare; o cameră zboară de la una la alta fără să se oprească (viteza maximă pe drum, o împingere lentă pe fiecare stație), cu motion blur real. Cuvântul *special* (între stele) în fontul special al look-ului, în accent, cu glow; o linie se desenează sub frază. Pe tot ecranul, cu fundalul look-ului. Pentru o poveste în 2-6 bătăi („când vii din *nimic*” → „din *greutăți*” → „ai *foame*”), o listă, un drum de la X la Y
-// @params: {"stops": "list*", "times": "list", "path": "right|down|zoomout|mixed", "bg": "look|none", "line": "bool"}
+// @params: {"stops": "list*", "times": "list", "path": "right|down|zoomout|mixed", "bg": "look|none", "line": "bool", "look": "text|glass"}
 // @images: ["card1", "card2", "card3", "card4", "card5", "card6"]
 // @dur: [2.5, 16]
 // @hits: "stops"
@@ -47,6 +47,27 @@ for (var s = 0; s < n; s++) {
     keys(tr(img, "opacity"), [[Math.max(0, T[s] - 0.5 * TEMPO), 0], [T[s], 100]], "out");
   } else {
     ph = phrase(stops[s], { x: X[s], y: py, z: Z[s], size: (VERTICAL ? 10 : 8) * U, maxW: cw * 1.1 });
+  }
+  if (P.look === "glass" && !img) {         // Iman 2024: card de sticlă mată, numărul deasupra
+    var pad = 4 * U, gw = ph.w + pad * 2, gh = ph.h + pad * 2;
+    var card = rect(gw, gh, S.ink, { x: X[s], y: py, radius: 2.4 * U });
+    card.threeDLayer = true;
+    tr(card, "position").setValue([X[s], py, Z[s] + 1]);
+    tr(card, "opacity").setValue(14);
+    var edge = rect(gw, gh, S.ink, { x: X[s], y: py, radius: 2.4 * U });
+    edge.threeDLayer = true;
+    tr(edge, "position").setValue([X[s], py, Z[s] + 1]);
+    edge.property("ADBE Root Vectors Group").property(1).property("ADBE Vectors Group").property(2).enabled = false;
+    var st = edge.property("ADBE Root Vectors Group").property(1).property("ADBE Vectors Group").addProperty("ADBE Vector Graphic - Stroke");
+    st.property("ADBE Vector Stroke Color").setValue(rgb(S.ink));
+    st.property("ADBE Vector Stroke Width").setValue(0.25 * U);
+    tr(edge, "opacity").setValue(45);
+    card.moveToEnd(); edge.moveToEnd();
+    if (bg) bg.moveToEnd();
+    var num = text(String(s + 1), { font: S.font_display_ps, size: 5 * U, z3d: true, x: X[s], y: py - gh / 2 - 4 * U });
+    tr(num, "position").setValue([X[s], py - gh / 2 - 4 * U, Z[s]]);
+    reveal(num, { at: s === 0 ? 0.05 : T[s] - 0.2 * TEMPO, dur: 0.5 * TEMPO, y: 2 * U });
+    keys(tr(card, "opacity"), [[Math.max(0, (s === 0 ? 0 : T[s]) - 0.5 * TEMPO), 0], [s === 0 ? 0.3 : T[s], 14]], "out");
   }
   phraseIn(ph, s === 0 ? 0.1 : T[s] - 0.15 * TEMPO);
   if (P.line !== false) {

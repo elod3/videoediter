@@ -279,6 +279,20 @@ def _moved(c: Clip) -> bool:
         (b.scale < 0.999 or abs(b.x - 0.5) > 1e-3 or abs(b.y - 1.0) > 1e-3)
 
 
+def _music_lift(tl) -> str:
+    """Muzica urcă LIFT_DB pe scenele pe tot ecranul (ae_canvas, blocuri full), cu rampe de 0,3 s: ca la Iman,
+    unde muzica e sound design-ul scenelor grafice. Gol dacă nu sunt astfel de scene."""
+    spans = [(m.start, m.end) for m in tl.motion if m.full or m.block == "ae_canvas" or m.params.get("full")]
+    if not spans:
+        return ""
+    k = 10 ** (LIFT_DB / 20) - 1
+    terms = "+".join(f"clip((t-{a:.3f})/0.3,0,1)*clip(({b:.3f}-t)/0.3,0,1)" for a, b in spans)
+    return f"volume='1+{k:.4f}*min(1,{terms})':eval=frame,"
+
+
+LIFT_DB = 4.0
+
+
 def wide_subject(tl: Timeline, c: Clip, m: MediaInfo, W: int, H: int, pix: str = "") -> str:
     """Încadrarea persoanei micșorate FIXE (fără `move`), luată direct dintr-o fereastră mai mare din sursă.
     Micșorată ca imagine, fereastra verticală (9:16 dintr-un 16:9) și-ar arăta marginile în mijlocul cadrului:
@@ -990,7 +1004,7 @@ def build_command(tl: Timeline, assets: dict[str, MediaInfo], out_path: str, *,
         delay = f",adelay={int(off * 1000)}:all=1" if off else ""
         filters.append(
             f"[{mi}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,"
-            f"atrim=0:{main_dur:.3f},volume={tl.music.volume_db:g}dB,"
+            f"atrim=0:{main_dur:.3f},volume={tl.music.volume_db:g}dB,{_music_lift(tl)}"
             f"afade=t=out:st={max(main_dur - (0.25 if tl.music.ends_naturally else 1.5), 0):.3f}"
             f":d={0.25 if tl.music.ends_naturally else 1.5}{delay}[mus]"
         )

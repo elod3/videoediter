@@ -33,7 +33,8 @@ spune CUM le faci în EffectCraft.
 | `ae_sweep_title` | cuvânt de brand: tracking care se strânge, mască moale, lumină care trece, glow discret | `word`*, `sub`, `tone` |
 | `ae_lower_third` | bară în accent, panou care se deschide, nume pe litere, rol din blur | `name`*, `role`, `position` |
 | `ae_phrase` | fraza în stilul Iman: cuvânt cu cuvânt pe voce, litere din blur care pornesc galbene, cuvântul *special* (între stele) în fontul special cu glow + linie; camera se retrage; vignetă în spate | `text`* (cu `*cuvânt*`), `times`, `position`, `shade`, `size` s/m/l |
-| `ae_canvas` | lumea pe canvas: 2-6 stații (poză `card1..card6` + frază, sau doar fraza) într-un spațiu 3D; camera zboară fără să se oprească, cu motion blur; pe tot ecranul | `stops`* (fraze cu `*cuvânt*`), `times` (sosirea pe fiecare stație), `path` right/down/zoomout/mixed, `bg` |
+| `ae_ticker` | „trenul de text” (Iman 2024): o linie fină pe toată lățimea, frazele alunecă pe ea din stânga și se împing una pe alta afară; *îngroșat* + subțire; aproape fără sunet | `phrases`* (1-5), `times`, `y`, `caps` |
+| `ae_canvas` | lumea pe canvas (`look: "glass"` = carduri de sticlă cu numărul deasupra, ca în „7 Steps To UnFu*k”): 2-6 stații (poză `card1..card6` + frază, sau doar fraza) într-un spațiu 3D; camera zboară fără să se oprească, cu motion blur; pe tot ecranul | `stops`* (fraze cu `*cuvânt*`), `times` (sosirea pe fiecare stație), `path` right/down/zoomout/mixed, `bg` |
 
 Exemple:
 ```
