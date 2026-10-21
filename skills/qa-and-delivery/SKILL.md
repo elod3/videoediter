@@ -37,6 +37,9 @@ description: Verificarea finală înainte de livrare către client - rulează QA
   cerută (fișiere `<platform>.mp4`). Citește `warnings`: format schimbat → `auto_reframe` și re-export;
   durată peste limită → scurtează sau spune-i clientului. Aceleași reguli pentru `qa.issues` ca mai sus.
 - **Mai multe platforme odată:** `export_all("reels,shorts,tiktok")` (sau cu `youtube`, `instagram_feed`).
+- **Predare către un editor uman:** `handoff_export()` scrie în `renders/handoff/` montajul ca FCP 7 XML (+
+  `montaj.fcproj` pentru FilmCraft), cu clipurile, blocurile de motion și subtitrările pe piste separate. Spune-i
+  omului ce scrie la final în `CITESTE.txt` (ce nu a trecut).
 - **Testare de hook:** `hook_variants("12.4-15.6,40-43.2", preview=false)` = 2-4 versiuni cu alt început, pentru Trial
   Reels / A-B; montajul principal rămâne. Spune-i omului care e varianta principală și care sunt testele.
 - `captions_export(fmt="srt")` când se livrează pe YouTube / LinkedIn (subtitrări încărcate separat) sau la cerere.

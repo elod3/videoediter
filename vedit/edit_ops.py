@@ -591,22 +591,12 @@ class EditOps:
             issues.sort(key=lambda x: (x.level, x.at))
         return reelcheck.report(issues)
 
-    def frame_at(self, t: float, name: str = "frame") -> str:
-        """Cadrul EXACT al montajului la timpul t (montaj), randat prin același render ca videoul final: fundal nou,
-        persoana mutată, blocuri (și în spatele persoanei), grafice, subtitrări, pulsuri. Ca să fie rapid se randează
-        doar clipul care conține t, cu tot ce cade peste el mutat în timp. PNG în renders/<name>.png."""
-        import tempfile
-
-        from .ff import run
-        from .render import render as render_tl
-
+    def clip_alone(self, c, s: float, motion=None, captions: bool = True):
+        """Timeline-ul unui singur clip (pornit de la 0), cu tot ce cade peste el mutat în timpul lui: blocuri,
+        grafice, subtitrări, texte, pulsuri, B-roll. Fără muzică, efecte sonore, intro/outro și fără tranziția
+        lui. motion = filtru pe blocuri (implicit toate); captions=False le scoate. Folosit de frame_at (cadrul
+        exact) și de handoff (clipurile de pe V1 ale pachetului pentru un editor)."""
         tl = self.tl
-        if not tl.clips:
-            raise ValueError("timeline-ul e gol")
-        t = min(max(t, 0.0), tl.duration - 0.02)
-        for c, s in zip(tl.clips, tl.starts()):
-            if s <= t < s + c.duration or c is tl.clips[-1]:
-                break
         a, b = s, s + c.duration
         sub = tl.model_copy(deep=True)
         sub.clips = [c.model_copy(update={"transition": None})]
@@ -627,9 +617,10 @@ class EditOps:
                 out.append(y)
             return out
 
-        sub.motion = shift(tl.motion)
+        sub.motion = shift([m for m in tl.motion if motion is None or motion(m)])
         sub.graphics = [g.model_copy(update={"start": max(g.start, 0.0)}) for g in shift(tl.graphics)]
-        sub.captions = [x.model_copy(update={"start": max(x.start, 0.0)}) for x in shift(tl.captions)]
+        sub.captions = [x.model_copy(update={"start": max(x.start, 0.0)}) for x in shift(tl.captions)] \
+            if captions else []
         sub.texts = [x.model_copy(update={"start": max(x.start, 0.0)}) for x in shift(tl.texts)]
         sub.beat_fx = [x.model_copy(update={"offset": x.offset - a}) for x in shift(tl.beat_fx)]
         broll = []
@@ -639,6 +630,26 @@ class EditOps:
             broll.append(x)
         sub.broll = broll
         sub.chapters = []
+        return sub
+
+    def frame_at(self, t: float, name: str = "frame") -> str:
+        """Cadrul EXACT al montajului la timpul t (montaj), randat prin același render ca videoul final: fundal nou,
+        persoana mutată, blocuri (și în spatele persoanei), grafice, subtitrări, pulsuri. Ca să fie rapid se randează
+        doar clipul care conține t, cu tot ce cade peste el mutat în timp. PNG în renders/<name>.png."""
+        import tempfile
+
+        from .ff import run
+        from .render import render as render_tl
+
+        tl = self.tl
+        if not tl.clips:
+            raise ValueError("timeline-ul e gol")
+        t = min(max(t, 0.0), tl.duration - 0.02)
+        for c, s in zip(tl.clips, tl.starts()):
+            if s <= t < s + c.duration or c is tl.clips[-1]:
+                break
+        a = s
+        sub = self.clip_alone(c, s)
         with tempfile.TemporaryDirectory(prefix="vedit_frame_") as d:
             mp4 = os.path.join(d, "f.mp4")
             render_tl(sub, self.s.assets, mp4, preview=True)

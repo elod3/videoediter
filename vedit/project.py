@@ -1387,6 +1387,12 @@ class Project(EditOps):
         return sorted(used - set(self.s.assets))
 
     # ---------- livrare ----------
+    def handoff(self, name: str = "handoff") -> dict:
+        """Pachetul de predare pentru un editor uman (FCP 7 XML + media + SRT; .fcproj dacă e FilmCraft)."""
+        from . import handoff
+
+        return handoff.build(self, name)
+
     def captions_export(self, fmt: str = "srt") -> dict:
         from .captions import to_subs
 

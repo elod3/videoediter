@@ -1016,6 +1016,15 @@ def captions_export(project: str, fmt: str = "srt") -> str:
 
 
 @tool
+def handoff_export(project: str, name: str = "handoff") -> str:
+    """Pachetul pentru un editor uman, ca să termine montajul de mână: FCP 7 XML (FilmCraft, Premiere, Resolve,
+    Final Cut) cu V1 = clipurile (încadrate, colorate, cu ce stă în spatele vorbitorului), V2+ = blocurile de motion
+    ca ProRes 4444 cu alfa, subtitrările ca pistă cu alfa + SRT, A1 vocea, A2 muzica, A3 efectele sonore; plus
+    montaj.fcproj gata de deschis în FilmCraft dacă e instalat. Spune ce nu trece (tranziții speciale, ducking)."""
+    return json.dumps(Project(project).handoff(name), ensure_ascii=False)
+
+
+@tool
 def export_preset(project: str, platform: str, fmt: str = "") -> str:
     """Livrare pe platformă: setează formatul, fps și loudness (-14 LUFS), randează final ca `<platform>.mp4`
     și rulează QA. platform: tiktok, reels, shorts (9:16), youtube, x (16:9), instagram_feed (4:5), linkedin (1:1).
