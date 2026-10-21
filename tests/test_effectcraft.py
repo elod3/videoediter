@@ -1,0 +1,62 @@
+"""Blocurile ae_* (EffectCraft): registrul rețetelor, scriptul generat, randarea cu alfa și montajul cap-coadă."""
+import numpy as np
+import pytest
+
+from vedit import motion as mo
+from vedit.motion import effectcraft as ec
+from vedit.project import Project
+
+needs_ec = pytest.mark.skipif(not ec.available(), reason="fără EffectCraft (effectcraft-cli)")
+
+
+def test_recipes_register_as_blocks():
+    assert "ae_title_3d" in mo.BLOCK_HELP and mo.BLOCK_HELP["ae_title_3d"]["engine"] == "effectcraft"
+    assert mo.validate("ae_title_3d", {"word": "PASIV", "top": "casa"}, 2.0, {}) == []
+    with pytest.raises(ValueError, match="lipsește word"):
+        mo.validate("ae_title_3d", {}, 2.0, {})
+    with pytest.raises(ValueError, match="cod JSX"):
+        mo.validate("ae_script", {"code": 12}, 2.0, {})
+    # loviturile vin din antetul rețetei (@hits), în timp de montaj
+    assert [k for k, _, _ in mo.hits("ae_title_3d", {"word": "X"}, 3.0, 2.0)] == ["whoosh", "impact"]
+
+
+def test_script_carries_scene_and_style():
+    style = mo.resolve_style("reel", {"accent": "#E0262B"})
+    js = ec.script_for("ae_title_3d", {"word": "X", "_scene": {"face": [0.4, 0.3, 0.2, 0.1], "luma": [.7, .4, .3]},
+                                       "_caps": 0.68, "_behind": True}, style, 1080, 1920, 30, 60, {})
+    assert 'var P = {"word": "X"}' in js and '"x": 0.4' in js and "CAPS = 0.68" in js and "BEHIND = true" in js
+    assert "DUR = 2.000000" in js and '"accent": "#E0262B"' in js and "function reveal" in js
+    code = ec.script_for("ae_script", {"code": "text(P.t);", "values": {"t": "hei"}}, style, 1080, 1920, 30, 30, {})
+    assert 'var P = {"t": "hei"}' in code and code.rstrip().endswith('app.project.save(new File("block.ecproj"));')
+
+
+@needs_ec
+def test_recipe_and_script_render_with_alpha():
+    import cv2
+
+    style = mo.resolve_style("reel", {"accent": "#E0262B"})
+    png = mo.still("ae_title_3d", {"word": "TEST", "top": "un rând"}, style, 270, 480, 2.0, 1.2)
+    a = cv2.imdecode(np.frombuffer(png, np.uint8), cv2.IMREAD_UNCHANGED)
+    assert a.shape[2] == 4 and 0.01 < (a[..., 3] > 0).mean() < 0.5     # se desenează, iar fundalul e transparent
+    code = 'var r = rect(W * 0.5, H * 0.1, "#2050FF"); pop(r, 0.1);'
+    b = cv2.imdecode(np.frombuffer(mo.still("ae_script", {"code": code}, style, 270, 480, 1.0, 0.8), np.uint8),
+                     cv2.IMREAD_UNCHANGED)
+    blue = (b[..., 0] > 200) & (b[..., 2] < 80) & (b[..., 3] > 200)
+    assert 0.03 < blue.mean() < 0.08
+    with pytest.raises(ec.EffectCraftError, match="system"):   # sandbox-ul: fără comenzi de sistem
+        mo.still("ae_script", {"code": 'system.callSystem("true");'}, style, 270, 480, 1.0, 0.5)
+
+
+@needs_ec
+def test_ae_block_in_the_edit(vhome, talking_video):
+    import cv2
+
+    p = Project("ae")
+    p.add_asset(talking_video, "a0")
+    p.add_clip("a0", 0, 3)
+    p.motion_add("ae_script", 0.5, 2.5, {"code": 'var r = rect(W, H * 0.2, "#00FF00", {y: H * 0.5}); '
+                                                   'keys(tr(r, "opacity"), [[0, 0], [0.2, 100]]);'})
+    img = cv2.imread(p.frame_at(1.5))
+    h, w = img.shape[:2]
+    mid = img[int(h * 0.47):int(h * 0.53), w // 4:3 * w // 4].astype(int)
+    assert (mid[..., 1] > 200).mean() > 0.9 and (mid[..., 2] < 60).mean() > 0.9   # banda verde e în cadru

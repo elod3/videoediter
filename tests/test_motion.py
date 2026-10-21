@@ -36,8 +36,13 @@ def test_validate_rejects_bad_params():
 
 
 def test_every_block_has_a_template_and_styles_resolve():
+    from vedit.motion import effectcraft as ec
+
     for b in mo.BLOCK_HELP:
-        assert (mo.BLOCKS / f"{b}.html").exists(), b
+        if b == "ae_script":
+            continue
+        tpl = ec.AE / f"{b[3:]}.jsx" if b.startswith("ae_") else mo.BLOCKS / f"{b}.html"
+        assert tpl.exists(), b
     for name in mo.styles_list():
         st = mo.resolve_style(name, {"accent": "#123456", "dark": "#010203", "dark2": "#020304"})
         assert st["colors"]["accent"] != "auto"

@@ -199,6 +199,10 @@ BLOCK_HELP: dict[str, dict] = {
     },
 }
 
+from . import effectcraft as _ec  # noqa: E402  (blocurile ae_*: rețetele din motion/ae, randate de EffectCraft)
+
+BLOCK_HELP.update(_ec.recipes())
+
 # Blocurile cu text care, fără `position` dată, se mută singure de pe față (runtime: dodgeFace). Restul fie ocolesc
 # fața prin construcție (bubble, orbit_words, review...), fie stau intenționat peste/în spatele ei.
 DODGE = {"headline", "stat", "kinetic", "quote", "line_chart", "bars", "list", "compare", "steps", "day_counter",
@@ -230,6 +234,9 @@ def hits(block: str, params: dict, start: float, dur: float) -> list[tuple[str, 
     cronologie ca animația din blocks/*.html. sfx_auto pune sunetul exact acolo, nu „cam la început”."""
     P = params
     out: list[tuple[str, float, float]] = []
+    spec = BLOCK_HELP.get(block, {})
+    if spec.get("engine") == "effectcraft":  # rețetele își declară loviturile în antet (@hits)
+        return [(k, start + t, db) for k, t, db in spec.get("hits", []) if t < dur]
     if block == "stack_title":
         at = start + (0.12 if P.get("top") else 0.0)
         out.append(("whoosh", start - 0.12, -4))
@@ -331,6 +338,14 @@ def validate(block: str, params: dict, duration: float, images: dict[str, str]) 
         if v is None or v == "" or v == []:
             if need:
                 raise ValueError(f"{block}: lipsește {k}")
+            continue
+        if kind == "code":
+            if not isinstance(v, str) or len(v) > 40000:
+                raise ValueError(f"{block}.{k}: cod JSX (text, maxim 40000 de caractere)")
+            continue
+        if kind == "dict":
+            if not isinstance(v, dict) or len(json.dumps(v)) > 8000:
+                raise ValueError(f"{block}.{k}: obiect JSON mic (valorile pe care le citește codul ca P.<nume>)")
             continue
         if kind == "str":
             if not isinstance(v, str):

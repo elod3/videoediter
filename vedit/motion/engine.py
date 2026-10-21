@@ -218,7 +218,14 @@ def cache_key(block: str, params: dict, style: dict, width: int, height: int, fp
                         sort_keys=True, ensure_ascii=False).encode())
     for k in sorted(images):
         h.update(k.encode() + str(os.path.getmtime(images[k])).encode())
-    for f in sorted([BLOCKS / f"{block}.html", *RUNTIME.iterdir()]):
+    if block.startswith("ae_"):  # rețetele EffectCraft: rețeta, biblioteca și versiunea lui EffectCraft
+        from . import effectcraft as ec
+
+        files = [ec.AE / "_lib.jsx", ec.AE / f"{block[3:]}.jsx"]
+        h.update(ec.cli().encode() if ec.available() else b"-")
+    else:
+        files = [BLOCKS / f"{block}.html", *RUNTIME.iterdir()]
+    for f in sorted(files):
         if f.is_file():
             h.update(f.read_bytes())
     return h.hexdigest()[:16]
@@ -250,6 +257,17 @@ def render_many(jobs: list[dict]) -> list[Path]:
     import queue
     import threading
 
+    ae = [j for j in jobs if j["block"].startswith("ae_")]
+    if ae:  # blocurile EffectCraft: randate de effectcraft-cli, restul de Chromium
+        from . import effectcraft
+
+        effectcraft.render_jobs(ae)
+        outs_all = [Path(j["out_dir"]) for j in jobs]
+        jobs = [j for j in jobs if not j["block"].startswith("ae_")]
+        if not jobs:
+            return outs_all
+        render_many(jobs)
+        return outs_all
     outs = [Path(j["out_dir"]) for j in jobs]
     todo, seen = [], set()
     for j, out in zip(jobs, outs):
@@ -329,6 +347,10 @@ def render_frames(block: str, params: dict, style: dict, width: int, height: int
 def still(block: str, params: dict, style: dict, width: int, height: int, duration: float, at: float,
           images: dict[str, str] | None = None) -> bytes:
     """Un singur cadru PNG (pentru previzualizare rapidă / ochii agentului)."""
+    if block.startswith("ae_"):
+        from . import effectcraft
+
+        return effectcraft.still(block, params, style, width, height, duration, at, images)
     page = page_for(block, params, style, width, height, duration, images or {})
     cdp = _Pipe(width, height)
     try:

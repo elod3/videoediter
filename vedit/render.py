@@ -364,6 +364,8 @@ def motion_frames(tl: Timeline, assets: dict[str, MediaInfo], W: int, H: int, jo
             base["_track"] = mv.track
         if mv.scene:
             base["_scene"] = mv.scene
+        if mv.behind and mv.block.startswith("ae_"):  # rețetele EffectCraft știu că stau în spatele persoanei
+            base["_behind"] = True
         if mv.block in DODGE and not mv.behind and "position" not in mv.params and not mv.full \
                 and not mv.params.get("full"):
             base["_dodge"] = True   # se mută singur de pe față și de pe subtitrări (runtime/vedit.js: dodgeFace)
