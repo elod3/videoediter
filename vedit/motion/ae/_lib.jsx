@@ -119,7 +119,9 @@ function fit(l, maxW) {
 }
 
 /* free(): golurile libere pe verticală (px), fără față și fără banda subtitrărilor: [{a, b}], de sus în jos.
-   Pune textul într-un gol; nu peste față (decât în spatele ei, cu BEHIND) și nu peste subtitrări. */
+   Pune textul într-un gol; nu peste față (decât în spatele ei, cu BEHIND) și nu peste subtitrări. Pe vertical,
+   ultimele ~18% din cadru sunt ale aplicației (descrierea, butoanele din Reels / TikTok): nu se folosesc. */
+var SAFE_BOTTOM = VERTICAL ? 0.82 : 0.95;
 function free() {
   var bad = [];
   if (FACE && !BEHIND) bad.push([(FACE.y - 0.03) * H, (FACE.y + FACE.h + 0.03) * H]);
@@ -127,12 +129,13 @@ function free() {
   bad.sort(function (p, q) { return p[0] - q[0]; });
   var out = [], y = 0.05 * H;
   for (var i = 0; i < bad.length; i++) { if (bad[i][0] - y > 0.06 * H) out.push({ a: y, b: bad[i][0] }); y = Math.max(y, bad[i][1]); }
-  if (0.95 * H - y > 0.06 * H) out.push({ a: y, b: 0.95 * H });
+  if (SAFE_BOTTOM * H - y > 0.06 * H) out.push({ a: y, b: SAFE_BOTTOM * H });
   return out;
 }
 
 /* slot(h, prefer): centrul pe verticală (px) pentru un element înalt de h px: în golul liber cel mai potrivit.
-   prefer: "top" | "bottom" | "center" (aproape de mijloc) | "head" (deasupra capului, cât mai aproape de el) */
+   prefer: "top" | "bottom" | "center" (aproape de mijloc) | "head" (deasupra capului, cât mai aproape de el) |
+   "low" (cât mai jos, dar deasupra subtitrărilor: locul unui lower third pe vertical) */
 function slot(h, prefer) {
   var z = free();
   if (!z.length) return H * 0.3;
@@ -140,6 +143,12 @@ function slot(h, prefer) {
   for (var i = 0; i < z.length; i++) if (z[i].b - z[i].a >= h) ok.push(z[i]);
   if (!ok.length) { ok = z.slice(0); ok.sort(function (p, q) { return (q.b - q.a) - (p.b - p.a); }); return (ok[0].a + ok[0].b) / 2; }
   if (prefer === "bottom") { var lz = ok[ok.length - 1]; return lz.b - h / 2; }
+  if (prefer === "low") {
+    var lim = CAPS ? (CAPS - 0.07) * H : SAFE_BOTTOM * H, best = null;
+    for (var q = 0; q < ok.length; q++) if (ok[q].b <= lim + 1 && (!best || ok[q].b > best.b)) best = ok[q];
+    if (best) return best.b - h / 2 - 0.01 * H;
+    return ok[ok.length - 1].b - h / 2;
+  }
   if (prefer === "head" && FACE) {
     for (var j = ok.length - 1; j >= 0; j--) if (ok[j].b <= FACE.y * H + 1) return ok[j].b - h / 2 - 0.01 * H;
   }
@@ -243,6 +252,22 @@ function ellipse(d, color, o) {
     c.addProperty("ADBE Vector Graphic - Fill").property("ADBE Vector Fill Color").setValue(rgb(color || S.accent));
   }
   tr(l, "position").setValue([o.x == null ? W / 2 : o.x, o.y == null ? H / 2 : o.y]);
+  l.motionBlur = true;
+  return l;
+}
+
+/* image(key, o): poza din `images` (IMAGES[key], copiată lângă proiect) ca strat, centrată pe (o.x, o.y), scalată
+   să aibă lățimea o.w (px) sau înălțimea o.h; o.z3d. Întoarce stratul (sau null dacă blocul n-a primit poza). */
+function image(key, o) {
+  o = o || {};
+  if (!IMAGES || !IMAGES[key]) return null;
+  var item = app.project.importFile(new ImportOptions(new File(IMAGES[key])));
+  var l = comp.layers.add(item);
+  if (o.z3d) l.threeDLayer = true;
+  var k = o.w ? o.w / item.width * 100 : o.h ? o.h / item.height * 100 : 100;
+  tr(l, "scale").setValue(o.z3d ? [k, k, 100] : [k, k]);
+  tr(l, "position").setValue(o.z3d ? [o.x == null ? W / 2 : o.x, o.y == null ? H / 2 : o.y, 0]
+                                   : [o.x == null ? W / 2 : o.x, o.y == null ? H / 2 : o.y]);
   l.motionBlur = true;
   return l;
 }

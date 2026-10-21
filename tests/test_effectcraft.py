@@ -60,3 +60,29 @@ def test_ae_block_in_the_edit(vhome, talking_video):
     h, w = img.shape[:2]
     mid = img[int(h * 0.47):int(h * 0.53), w // 4:3 * w // 4].astype(int)
     assert (mid[..., 1] > 200).mean() > 0.9 and (mid[..., 2] < 60).mean() > 0.9   # banda verde e în cadru
+
+
+@needs_ec
+def test_cookbook_snippets_run():
+    """Fiecare bloc ```js din skill-ul motion-effectcraft (cookbook.md) rulează în EffectCraft-ul instalat:
+    documentația pentru agent nu are voie să conțină cod care nu merge."""
+    import re
+    import shutil
+    import tempfile
+    from pathlib import Path
+
+    md = Path(__file__).resolve().parents[1] / "skills" / "motion-effectcraft" / "references" / "cookbook.md"
+    snippets = re.findall(r"^### (.+?)\n.*?```js\n(.*?)```", md.read_text(encoding="utf-8"), re.DOTALL | re.MULTILINE)
+    assert len(snippets) >= 20
+    style = mo.resolve_style("reel", {"accent": "#E0262B"})
+    bad = []
+    for title, code in snippets:
+        work = Path(tempfile.mkdtemp(prefix="vedit_cook_"))
+        try:
+            ec._project({"block": "ae_script", "params": {"code": code, "_scene": {"face": [0.4, 0.3, 0.2, 0.1]}},
+                         "style": style, "width": 540, "height": 960, "fps": 30, "duration": 2.0}, work)
+        except ec.EffectCraftError as e:
+            bad.append(f"{title}: {e}")
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+    assert not bad, "\n".join(bad)

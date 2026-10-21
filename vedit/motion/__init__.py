@@ -236,6 +236,15 @@ def hits(block: str, params: dict, start: float, dur: float) -> list[tuple[str, 
     out: list[tuple[str, float, float]] = []
     spec = BLOCK_HELP.get(block, {})
     if spec.get("engine") == "effectcraft":  # rețetele își declară loviturile în antet (@hits)
+        if spec.get("hits") == "times":   # pe cuvintele spuse: impact pe cele din emphasis, pop din două în două
+            words = str(P.get("text", "")).split()
+            times = list(P.get("times") or [])
+            while len(times) < len(words):
+                times.append(times[-1] + max(0.6, dur * 0.65) / max(len(words), 1) if times else 0.05)
+            em = {str(w).lower() for w in P.get("emphasis") or []}
+            return [("impact" if w.lower().strip(".,!?") in em else "pop", start + t, 0 if w.lower().strip(".,!?") in em
+                     else -5) for i, (w, t) in enumerate(zip(words, times))
+                    if w.lower().strip(".,!?") in em or i % 2 == 0]
         return [(k, start + t, db) for k, t, db in spec.get("hits", []) if t < dur]
     if block == "stack_title":
         at = start + (0.12 if P.get("top") else 0.0)
@@ -310,7 +319,7 @@ def blocks_help() -> str:
         opt = [k for k, v in b["params"].items() if not v.endswith("*")]
         lines.append(f"- {name}: {b['help']} | obligatoriu: {', '.join(req) or '-'} | opțional: {', '.join(opt)}"
                      f" | {b['dur'][0]}-{b['dur'][1]} s" + (" | images: " + ", ".join(b["images"] + b.get("optional_images", []))
-                                                          if b.get("images") else ""))
+                                                          if b.get("images") or b.get("optional_images") else ""))
     return "\n".join(lines)
 
 

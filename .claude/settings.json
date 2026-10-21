@@ -1,5 +1,18 @@
 {
   "env": {
     "MCP_TOOL_TIMEOUT": "900000"
+  },
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR\"/scripts/hooks/motion_skills.py",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
   }
 }

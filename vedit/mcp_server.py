@@ -20,7 +20,13 @@ except ImportError:  # mcp 1.x
 from . import guard
 from .project import Project, home
 
-mcp = FastMCP("vedit")
+INSTRUCTIONS = """vedit: editor video pentru agenți. Înainte de ORICE motion graphics (motion_add, ae_script,
+graphic_add, titluri animate, cifre, kinetic typography, reels cu animații) citește ghidul: motion_guide("principles")
+(meseria: timing, curbe, coregrafie, compoziție, ce arată ieftin), apoi motion_guide("effectcraft") pentru blocurile
+ae_* (EffectCraft, nivel After Effects) și motion_guide("reels") la reels verticale cu vorbitor. Fiecare bloc se
+verifică pe cadre cu motion_preview înainte de render."""
+
+mcp = FastMCP("vedit", instructions=INSTRUCTIONS)
 
 
 def tool(fn):
@@ -629,7 +635,8 @@ def graphic_remove(project: str, graphic_ids: str) -> str:
 # ---------------- motion (HTML + GSAP, vedit/motion) ----------------
 @tool
 def motion_blocks(project: str) -> str:
-    """Blocurile de motion și pachetele de stil disponibile. Citește-le înainte de motion_add (skill motion-design)."""
+    """Blocurile de motion (HTML și ae_* din EffectCraft) și pachetele de stil. Citește-le înainte de motion_add,
+    după motion_guide("principles")."""
     from . import motion as mo
 
     st = mo.styles_list()
@@ -637,6 +644,37 @@ def motion_blocks(project: str) -> str:
     styles = "\n".join(f"- {k}{' (curent)' if k == cur.motion_style else ''}: {v.get('label', '')}. {v.get('about', '')}"
                        for k, v in st.items())
     return f"Blocuri:\n{mo.blocks_help()}\n\nStiluri:\n{styles}\nPaleta curentă: {cur.motion_palette or 'implicită'}"
+
+
+GUIDES = {  # motion_guide: skill-urile de motion, pentru orice agent (și cei fără skill-uri Claude Code)
+    "principles": "motion-principles/SKILL.md", "effectcraft": "motion-effectcraft/SKILL.md",
+    "api": "motion-effectcraft/references/api.md", "cookbook": "motion-effectcraft/references/cookbook.md",
+    "effects": "motion-effectcraft/references/effects.md", "reels": "reels-pro/SKILL.md",
+    "design": "motion-design/SKILL.md", "graphics": "motion-graphics/SKILL.md",
+}
+
+
+@tool
+def motion_guide(topic: str = "index", query: str = "") -> str:
+    """Ghidurile de motion graphics (citește-le înainte de motion_add / ae_script): principles (meseria: timing,
+    curbe, coregrafie, compoziție, slop), effectcraft (blocurile ae_*, nivel After Effects), api (biblioteca JSX),
+    cookbook (cod verificat), effects (cele 307 efecte; query = filtru, ex. "glow"), reels (reels verticale),
+    design (stiluri și ce bloc pe ce moment), graphics (grafice ASS). topic="index" le listează."""
+    import os
+    from pathlib import Path
+
+    root = Path(os.environ.get("VEDIT_SKILLS_DIR", Path(__file__).resolve().parents[1] / "skills"))
+    if topic == "index" or topic not in GUIDES:
+        head = "" if topic == "index" else f"ghid necunoscut {topic!r}. "
+        return head + "Ghiduri: " + ", ".join(GUIDES) + ". Ordinea: principles, apoi effectcraft sau reels."
+    text = (root / GUIDES[topic]).read_text(encoding="utf-8")
+    if query:
+        q = query.lower()
+        keep = [ln for ln in text.splitlines() if q in ln.lower() or ln.startswith("#")]
+        text = "\n".join(ln for i, ln in enumerate(keep) if not (ln.startswith("#") and
+                                                                   (i + 1 == len(keep) or keep[i + 1].startswith("#"))))
+        return text or f"nimic pentru {query!r} în {topic}"
+    return text
 
 
 @tool
@@ -657,7 +695,9 @@ def motion_add(project: str, block: str, start: float, end: float, params: str =
     track: id-ul din track_point: blocul (ex. pin) urmărește obiectul.
     behind=True: blocul trece PRIN SPATELE persoanei (decupare AI locală; prima dată durează): cuvântul uriaș
     din stack_title / kinetic acoperit parțial de cap și umeri, sau speed_lines ca fundal. Skill reels-pro.
-    Se vede cu motion_preview; intră în render ca strat peste imagine, sub subtitrări."""
+    Se vede cu motion_preview; intră în render ca strat peste imagine, sub subtitrări.
+    Blocurile ae_* (ae_title_3d, ae_kinetic, ae_counter, ae_burst, ae_sweep_title, ae_lower_third, ae_script cu
+    cod JSX propriu) sunt randate de EffectCraft, la nivel de After Effects: motion_guide("effectcraft")."""
     p = json.loads(params or "{}")
     imgs = json.loads(images or "{}")
     if not isinstance(p, dict) or not isinstance(imgs, dict):

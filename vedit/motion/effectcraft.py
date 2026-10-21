@@ -101,8 +101,9 @@ def recipes() -> dict[str, dict]:
             elif line.strip() and not line.strip().startswith("//"):
                 break
         try:
+            hits = head.get("hits", "[]")  # „times”: câte o lovitură pe fiecare cuvânt din P.times
             spec = {"help": head["help"], "params": json.loads(head.get("params", "{}")),
-                    "dur": json.loads(head.get("dur", "[1, 6]")), "hits": json.loads(head.get("hits", "[]")),
+                    "dur": json.loads(head.get("dur", "[1, 6]")), "hits": hits if hits == "times" else json.loads(hits),
                     "engine": "effectcraft"}
         except (KeyError, json.JSONDecodeError) as e:
             raise EffectCraftError(f"antet greșit în {f.name}: {e}") from e
@@ -112,7 +113,8 @@ def recipes() -> dict[str, dict]:
     out["ae_script"] = {
         "help": "cod JSX scris de agent (modelul de obiecte After Effects, biblioteca _lib.jsx: text, reveal, keys, "
                 "slot, camera, exitAll...), randat de EffectCraft; citește întâi skill-ul motion-effectcraft",
-        "params": {"code": "code*", "values": "dict"}, "dur": [0.5, 20], "hits": [], "engine": "effectcraft"}
+        "params": {"code": "code*", "values": "dict"}, "dur": [0.5, 20], "hits": [], "engine": "effectcraft",
+        "images": [], "optional_images": ["image", "card1", "card2", "card3", "logo"], "behind_ok": True}
     return out
 
 
@@ -169,8 +171,26 @@ def _project(job: dict, work: Path) -> Path:
     (work / "block.jsx").write_text(script_for(job["block"], job["params"], job["style"], job["width"],
                                                job["height"], job["fps"], n, job.get("images") or {}),
                                     encoding="utf-8")
-    _run(["script", "block.jsx", "--empty"], work, 120)
+    try:
+        _run(["script", "block.jsx", "--empty"], work, 120)
+    except EffectCraftError as e:
+        raise EffectCraftError(_where(str(e), (work / "block.jsx").read_text(encoding="utf-8"))) from None
     return work / "block.ecproj"
+
+
+def _where(msg: str, js: str) -> str:
+    """Eroarea din scriptul compus, tradusă în rândul din codul blocului (sau din _lib.jsx), cu textul lui."""
+    m = re.search(r"block\.jsx:(\d+):(\d+)", msg)
+    if not m:
+        return msg
+    lines = js.splitlines()
+    n = int(m[1])
+    mark = next((i + 1 for i, x in enumerate(lines) if x.startswith("// ---- bloc")), 0)
+    lib0 = next((i + 1 for i, x in enumerate(lines) if x.startswith("/* Biblioteca comună")), 0)
+    src = lines[n - 1].strip() if 0 < n <= len(lines) else ""
+    where = (f"rândul {n - mark} din codul blocului" if n > mark else
+             f"rândul {n - lib0 + 1} din _lib.jsx" if lib0 and n >= lib0 else f"rândul {n} din datele blocului")
+    return f"{msg[:m.start()]}{where}, coloana {m[2]}: {msg[m.end():].lstrip(': ')}\n    {src}"
 
 
 def render_job(job: dict) -> Path:

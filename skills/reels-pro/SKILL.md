@@ -24,6 +24,10 @@ face închis pe fundal deschis, iar cuvintele și cardurile ocolesc fața.
 4. O culoare de accent per scenă, luată din cadru (haina, fundalul, brandul); restul alb/negru. Maxim un accent
    pe cadru.
 
+Pentru loviturile care trebuie să arate ca din After Effects (cuvântul care vine din adânc cu camera, fraza
+cinetică pe voce, cifra cu bară, burst pe „stop”) folosește rețetele EffectCraft: `ae_title_3d`, `ae_kinetic`,
+`ae_counter`, `ae_burst`, `ae_sweep_title` (skill **motion-effectcraft**). Aceleași reguli de reel se aplică.
+
 Blocurile cu text (headline, stat, kinetic, quote, grafice, cta, review...) **fără `position`** se mută singure de pe
 față și de pe banda subtitrărilor. Dai `position` doar când vrei exact acolo. Cuvântul uriaș din spate
 (`stack_title`, `extrude`) fără `position` își pune singur baza astfel încât capul să acopere ~30% din litere.

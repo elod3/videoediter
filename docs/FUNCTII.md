@@ -85,6 +85,15 @@ capitole care se descifrează, card 3D cu poză, cursor care apasă pe CTA.
   locală); elementele de prim-plan ale blocului (ex. scrisul de mână) rămân în fața lui.
 - **Blocul vede cadrul:** fața principală și luminozitatea de sub el se calculează la adăugare (și după schimbarea
   fundalului): text închis pe fundal deschis, cuvinte și carduri care ocolesc fața, titlul așezat pe frunte.
+- **Blocul se ferește singur:** blocurile cu text fără `position` se mută de pe față și de pe banda subtitrărilor,
+  în cel mai apropiat loc liber; cuvântul uriaș din spate e acoperit de cap ~30%.
+- **EffectCraft (nivel After Effects):** blocurile `ae_*` sunt randate de EffectCraft, clona open-source de After
+  Effects (instalată în `~/.local/opt`): `ae_title_3d` (litere din adânc cu cameră 3D și motion blur real),
+  `ae_kinetic` (fraza spusă, cuvânt cu cuvânt pe voce), `ae_counter` (cifra urcă, cu bară), `ae_burst` (raze +
+  inel pe o lovitură), `ae_sweep_title` (cuvânt de brand cu lumină care trece), `ae_lower_third`, plus
+  `ae_script`: agentul scrie el animația în limbajul de scripting al lui After Effects (text pe litere, 3D, efecte
+  ca Glow, Light Sweep, Turbulent Displace, Shatter, particule). Fiecare bloc randat lasă și proiectul
+  EffectCraft (`block.ecproj`), ca să-l poți deschide și retușa de mână. Ghidul agentului: `motion_guide`.
 - **8 stiluri:** `iman`, `hormozi`, `abdaal`, `harris` (documentar), `minimal`, `local` (firme), `arhitect`,
   `reel` (reels de creator / agenție: League Gothic + Kaushan Script + Montserrat).
 - **Culori din filmare** (`motion_style(palette="auto")`): accentul e culoarea dominantă, fundalurile aceeași nuanță

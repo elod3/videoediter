@@ -5,6 +5,10 @@ description: Direcția de motion graphics, cu gust - alege stilul (Iman Gadzhi, 
 
 # Motion design
 
+Înainte de acest skill: **motion-principles** (meseria: timing, curbe, coregrafie, compoziție, ce arată
+ieftin). Pentru animații la nivel After Effects (litere pe rând cu 3D și cameră, efecte, kinetic typography pe
+voce): **motion-effectcraft** (blocurile `ae_*`).
+
 Motion graphics bune nu înseamnă multe. Înseamnă **puține, la momentul exact, toate din aceeași familie**.
 Un spectator nu trebuie să observe animația; trebuie să înțeleagă mai repede și să țină minte ideea.
 
