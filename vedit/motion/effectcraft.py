@@ -37,8 +37,16 @@ PS_FONTS = {
     "Montserrat": "Montserrat-Black", "League Gothic": "LeagueGothic-Regular", "Kaushan Script": "KaushanScript-Regular",
     "Anton": "Anton-Regular", "Archivo": "Archivo-Regular", "Archivo Black": "ArchivoBlack-Regular",
     "Instrument Serif": "InstrumentSerif-Regular", "Caveat": "Caveat-Bold", "Great Vibes": "GreatVibes-Regular",
-    "DM Mono": "DMMono-Medium",
+    "DM Mono": "DMMono-Medium", "Barlow Condensed": "BarlowCondensed-ExtraBoldItalic",
+    "Barlow Condensed SemiBold": "BarlowCondensed-SemiBold", "Bebas Neue": "BebasNeue-Regular",
+    "Playfair Display": "PlayfairDisplay-SemiBoldItalic", "Playfair Display Black": "PlayfairDisplay-ExtraBoldItalic",
+    "Cormorant Garamond": "CormorantGaramond-SemiBoldItalic", "Bricolage Grotesque": "BricolageGrotesque-ExtraBold",
+    "Bricolage Grotesque Medium": "BricolageGrotesque-Medium", "Syne": "Syne-ExtraBold",
+    "Unbounded": "Unbounded-ExtraBold", "Inter Tight": "InterTight-Medium", "Inter Tight Italic": "InterTight-LightItalic",
 }
+
+
+CHUNK_FRAMES = 45     # cadre randate de un singur proces EffectCraft (memoria crește cu fiecare cadru)
 
 
 class EffectCraftError(RuntimeError):
@@ -109,6 +117,8 @@ def recipes() -> dict[str, dict]:
             raise EffectCraftError(f"antet greșit în {f.name}: {e}") from e
         if head.get("behind_ok") == "true":
             spec["behind_ok"] = True
+        if "images" in head:  # pozele opționale ale rețetei (chei din `images` la motion_add)
+            spec["images"], spec["optional_images"] = [], json.loads(head["images"])
         out["ae_" + f.stem] = spec
     out["ae_script"] = {
         "help": "cod JSX scris de agent (modelul de obiecte After Effects, biblioteca _lib.jsx: text, reveal, keys, "
@@ -128,6 +138,13 @@ def _style_vars(style: dict) -> dict:
         "font_huge_ps": PS_FONTS.get(style.get("font_huge") or "League Gothic", "LeagueGothic-Regular"),
         "font_script_ps": PS_FONTS.get(style.get("font_script") or "Kaushan Script", "KaushanScript-Regular"),
         "font_body_ps": PS_FONTS.get(style.get("font_body") or "Montserrat", "Montserrat-Black"),
+        # look-urile (styles/*.json): fontul special (cuvântul-cheie, serif / script), al doilea accent, fundalul
+        # scenelor pe tot ecranul, tempo-ul (chill / hyper) și animația „la 15 cadre” a textului (posterize)
+        "font_special_ps": PS_FONTS.get(style.get("font_special") or "Cormorant Garamond", "CormorantGaramond-SemiBoldItalic"),
+        "accent2": c.get("accent2") or c.get("accent") or "#f5c542",
+        "bg2": c.get("bg2") if str(c.get("bg2", "")).startswith("#") else (c.get("bg") or "#0b0d10"),
+        "tempo": style.get("tempo") or "chill", "posterize": int(style.get("posterize") or 0),
+        "grain": float(style.get("grain") or 0),
     }
 
 
@@ -205,8 +222,14 @@ def render_job(job: dict) -> Path:
     try:
         proj = _project(job, work)
         n = max(1, round(job["duration"] * job["fps"]))
-        _run(["render", "--project", str(proj), "--comp", "vedit", "--out", str(tmp / "[#####].png"),
-              "--format", "png", "--channels", "rgba", "--fps", f"{job['fps']:g}"], work, max(120.0, n * 2.0))
+        # pe bucăți, câte un proces: EffectCraft ține în memorie cadrele randate, iar o scenă 3D lungă la 1080x1920
+        # cu motion blur trecea de 5 GB și era oprită de sistem (pe un laptop cu 8 GB)
+        step = CHUNK_FRAMES
+        for a in range(0, n, step):
+            b = min(n, a + step)
+            _run(["render", "--project", str(proj), "--comp", "vedit", "--out", str(tmp / "[#####].png"),
+                  "--format", "png", "--channels", "rgba", "--fps", f"{job['fps']:g}",
+                  "--start", f"{a / job['fps']:.6f}", "--end", f"{b / job['fps']:.6f}"], work, max(120.0, (b - a) * 3.0))
         got = sorted(tmp.glob("*.png"))
         if len(got) < n:
             raise EffectCraftError(f"EffectCraft a randat {len(got)} cadre din {n}")

@@ -44,3 +44,20 @@ sau o stare, maxim 4 cuvinte.
 | `youtube` | 1280×720 | thumbnail YouTube (urcat cu `cover=`) | evită colțul dreapta-jos (durata) |
 | `cover` | 1080×1920 | coperta Reels / TikTok / Shorts | 20%-64% din înălțime (butoanele aplicației + grila 3:4) |
 | `feed` | 1080×1350 | postare 4:5 în feed-ul Instagram | 15%-82% |
+
+## Ce fac thumbnail-urile care merg (canalele mari, oct 2026)
+
+Măsurat pe ultimele 8 thumbnail-uri de la MrBeast, Alex Hormozi, Ali Abdaal, Mark Rober și Iman Gadzhi:
+
+| tipar | cine | cum îl faci în vedit |
+|---|---|---|
+| fața mare (30-45% din cadru), expresie puternică sau privire în cameră, decupată curat, cu lumină pe margini | toți | `thumbnail` cu poza cea mai expresivă (`frames_look`), decupajul RVM |
+| **0-4 cuvinte**, niciodată propoziție; un singur cuvânt colorat | Hormozi: litere mici albe, un cuvânt galben, jos-stânga | textul = ideea titlului spusă altfel, nu repetată |
+| cuvânt sau cifră uriașă **în spatele capului** (capul acoperă o parte) | Ali Abdaal „DELUSIONAL”, „$1,000”; Iman „$1,000,000” | stilul `sticker` cu titlul în fundal, persoana peste |
+| cuvânt tăiat cu roșu („~~LAZY~~”) | Ali Abdaal | contradicția titlului |
+| drumul / transformarea: „1 → 3”, „$0/săpt → $2,500/săpt”, „DAY 1 / DAY 21” cu baterii, BEFORE / AFTER | Iman, MrBeast | două stări, aceeași persoană, săgeată |
+| card de interfață fals: tweet, iMessage, notificare cu o frază-cârlig | Hormozi „We're going bankrupt”, Abdaal „What do you charge?” | un singur card, text scurt, real (fără citate inventate) |
+| conceptul e imaginea, aproape fără text | MrBeast, Mark Rober | scena pusă în scenă la filmare, nu în editare |
+
+Ce nu apare deloc: săgeți și cercuri roșii peste tot, mai mult de două culori de text, contur gros pe toate
+literele, emoji, gradient mov. La toți, fundalul e simplu sau încețoșat ca fața să fie primul lucru văzut.

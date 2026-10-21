@@ -198,6 +198,35 @@ Designerii buni fac un sistem: un stil de cuvânt mare, un stil de frază, un ac
 vine din conținut (ce cuvânt, cât de mare, unde stă) și din timing, nu din alt efect. Particulele, razele de lumină și
 exploziile de lumină: cel mult unul pe clip, cu motiv.
 
+## 13b. Look-uri și tempo (biblioteca din `vedit/motion/styles`)
+
+Un look = paleta + perechea de fonturi + tempo + profilul de sunet. Îl alegi o dată pe clip
+(`motion_style_set(style=...)`) și nu-l amesteci. `motion_blocks` / `motion_style_set` arată descrierea fiecăruia.
+
+| look | când | tempo |
+|---|---|---|
+| `iman_paper` | vlog de film, interviu calm, fundal deschis; capitole pe hârtie, roșu | chill |
+| `iman_neon` | studio întunecat cu lumină colorată; sans + serif italic cu glow | chill |
+| `iman_cobalt` | scene de poveste ilustrate monocrom (hărți, seif, glob) | chill |
+| `iman_white` | educativ curat, carduri albe cuvânt cu cuvânt | chill |
+| `film` | documentar cald, aproape fără animație | chill |
+| `hyper` | energie: totul de două ori mai repede, sunet pe fiecare mișcare, galben acid | hyper |
+| `cobalt_pink`, `forest_lime`, `red_pink`, `safety_orange` | combinații neobișnuite care opresc scroll-ul | hyper |
+| `chocolate_ice`, `butter_navy` | neobișnuite, dar liniștite | chill |
+
+**Chill ≠ lent peste tot.** La Iman, corpul clipului e aproape nemișcat (subtitrări mici, tăieturi pe respirație),
+iar mișcarea apare doar la schimbarea de idee: atunci camera zboară, cu motion blur, și nu se oprește. Contrastul
+dintre liniște și zbor e ce face chill-ul să nu fie plictisitor. **Hyper** înseamnă intrări de 0,2-0,35 s, sunet pe
+fiecare mișcare (`sfx_auto` lasă whoosh-uri la 1,2 s în loc de 4,5) și cuvinte care schimbă culoarea pe beat, dar
+tot un singur stil de text.
+
+Fonturile din bibliotecă (toate OFL, cu ăâîșț și őű): Montserrat, Inter Tight (inclusiv Light Italic pentru
+subtitrări mici), Bricolage Grotesque, Syne, Unbounded (display neobișnuit), League Gothic, Bebas Neue, Anton,
+Barlow Condensed (ExtraBold Italic: titlu de capitol), Playfair Display și Cormorant Garamond italic (fontul special
+pentru cuvântul-cheie), Instrument Serif, Kaushan Script, Great Vibes, Caveat, Archivo, DM Mono.
+
+Ce face Iman, măsurat cadru cu cadru: `references/iman.md`.
+
 ## 14. Verificarea pe cadre (înainte de predare)
 
 Pentru fiecare bloc, `motion_preview` (sau `timeline_frame`) la 3 momente: în mijlocul intrării, pe

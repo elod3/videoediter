@@ -14,7 +14,7 @@ Sursa: `vedit/motion/ae/_lib.jsx` (citește-o când ai dubii; e scurtă). Totul 
 | `CAPS` | centrul subtitrărilor (0..1) dacă sunt subtitrări în timpul blocului, altfel `null` |
 | `LUMA` | `[sus, mijloc, jos]` 0..1, cât de luminos e cadrul pe benzi; `null` fără scenă |
 | `BEHIND` | blocul e pus în spatele persoanei (`behind=true`) |
-| `S` | `accent`, `ink`, `dark`, `muted` (#RRGGBB); `font_huge_ps`, `font_display_ps`, `font_body_ps`, `font_script_ps` |
+| `S` | `accent`, `accent2`, `ink`, `dark`, `bg2`, `muted` (#RRGGBB); `font_huge_ps`, `font_display_ps`, `font_body_ps`, `font_script_ps`, `font_special_ps`; `tempo` (chill/hyper), `posterize` (0 sau cadre/s), `grain` |
 | `IMAGES` | `{cheie: "nume.png"}`: pozele din `images` (la `ae_script`: `image`, `card1`-`card3`, `logo`), copiate lângă proiect; `image("card1", {w: 600})` le pune în comp |
 | `comp` | compoziția „vedit”: W×H, DUR, FPS, fundal transparent, `motionBlur = true` |
 
@@ -44,6 +44,11 @@ Sursa: `vedit/motion/ae/_lib.jsx` (citește-o când ai dubii; e scurtă). Totul 
 | `image(cheie, o)` | poza din `images` ca strat (centrată, lățime `o.w` sau înălțime `o.h`) | `null` dacă nu e dată |
 | `camera(o)` | cameră care împinge pe Z | o: `push` (px), `from`, `to`, `ease` |
 | `exitAll(o)` | ieșirea standard în ultimele `OUT` (0,4) s | o: `except`, `noBlur`, `dur` |
+| `phrase(str, o)` | fraza cu `*cuvinte speciale*` (fontul special, accent, glow), rânduri rupte la `maxW`, câte un strat pe cuvânt | o: `x`, `y`, `size`, `maxW`, `scale`, `z3d`; → `{words, w, h, lines}` |
+| `phraseIn(ph, at, o)` | cuvintele intră pe rând (de jos, din blur, pornesc galbene), la `S.posterize` cadre/s | o: `times` (pe voce), `stagger`, `dur`, `fill` |
+| `glow(l, r, i)` | glow discret pe culorile stratului | |
+| `posterizeText(l, fps)` | animația stratului la `fps` cadre/s (Iman: 15) | implicit `S.posterize` |
+| `TEMPO` | 1 (chill) sau 0,55 (hyper): înmulțește duratele mișcărilor | din look |
 
 ## Curbele (influența tangentelor)
 

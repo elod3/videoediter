@@ -749,10 +749,17 @@ class EditOps:
             dedup.append((k, at, extra))
         # densitatea (reels-pro §5): sunetele de dinainte de lovitură (whoosh/swipe) la cel puțin 3,5 s unul de altul;
         # cel de pe o tranziție rămâne mereu, iar loviturile (impact, pop, ding) rămân toate
+        # tempo-ul look-ului (styles/*.json): chill = sunete rare și discrete, hyper = sunet pe aproape orice mișcare
+        from . import motion as mo
+
+        tempo = mo.styles_list().get(tl.motion_style, {}).get("tempo", "")
+        gap = {"chill": 4.5, "hyper": 1.2}.get(tempo, 3.5)
+        soft = {"chill": -2.0, "hyper": 1.0}.get(tempo, 0.0)
+        dedup = [(k, at, extra + (soft if k in ("pop", "click", "swipe") else 0)) for k, at, extra in dedup]
         kept: list[tuple[str, float, float]] = []
         last_lead = -1e9
         for k, at, extra in dedup:
-            if k in ("whoosh", "swipe") and round(at, 3) not in cuts and at - last_lead < 3.5:
+            if k in ("whoosh", "swipe") and round(at, 3) not in cuts and at - last_lead < gap:
                 continue
             if k in ("whoosh", "swipe"):
                 last_lead = at

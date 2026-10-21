@@ -32,6 +32,8 @@ spune CUM le faci în EffectCraft.
 | `ae_burst` | raze cu trim paths + inel + flash pe o lovitură | `x`, `y`, `rays`, `size`, `tone` |
 | `ae_sweep_title` | cuvânt de brand: tracking care se strânge, mască moale, lumină care trece, glow discret | `word`*, `sub`, `tone` |
 | `ae_lower_third` | bară în accent, panou care se deschide, nume pe litere, rol din blur | `name`*, `role`, `position` |
+| `ae_phrase` | fraza în stilul Iman: cuvânt cu cuvânt pe voce, litere din blur care pornesc galbene, cuvântul *special* (între stele) în fontul special cu glow + linie; camera se retrage; vignetă în spate | `text`* (cu `*cuvânt*`), `times`, `position`, `shade`, `size` s/m/l |
+| `ae_canvas` | lumea pe canvas: 2-6 stații (poză `card1..card6` + frază, sau doar fraza) într-un spațiu 3D; camera zboară fără să se oprească, cu motion blur; pe tot ecranul | `stops`* (fraze cu `*cuvânt*`), `times` (sosirea pe fiecare stație), `path` right/down/zoomout/mixed, `bg` |
 
 Exemple:
 ```
@@ -40,6 +42,16 @@ motion_add(block="ae_kinetic", start=21.5, end=24.4, params={"text":"dar nu atin
 motion_add(block="ae_counter", start=11.7, end=14.1, params={"value":90,"suffix":"%","label":"mai puțină energie pe an"})
 ```
 `times` = secunde din bloc (din `transcript_get`: momentul cuvântului minus startul blocului).
+```
+motion_add(block="ae_phrase", start=16.6, end=18.95, params={"text":"dar nu atinge *standardul*","times":[0.23,0.51,1.09,1.47]})
+motion_add(block="ae_canvas", start=9.0, end=14.3, params={"stops":["standardul *passive house*","la noi, legislația *nZEB*"],
+           "times":[0, 3.37], "path":"zoomout"}, images={"card1":"a4", "card2":"a5"})   # pozele sunt opționale
+```
+
+**Look-ul decide tot restul** (`motion_style_set(style=...)`): culorile, fontul de titlu, fontul special
+(`S.font_special_ps`), al doilea accent (`S.accent2`), tempo-ul (`TEMPO`: 1 în chill, 0,55 în hyper: toate rețetele
+își scurtează mișcările) și textul „la 15 cadre” (`S.posterize`). În `ae_script` folosești `phrase()` /
+`phraseIn()` / `glow()` / `posterizeText()` (vezi `references/api.md`).
 
 ## 2. `ae_script`: cod propriu
 

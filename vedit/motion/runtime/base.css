@@ -14,6 +14,19 @@
   unicode-range: U+0100-02AF, U+0304, U+0308, U+0329, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
 @font-face { font-family: "Archivo Black"; src: url("fonts/ArchivoBlack-Regular.ttf"); }
 @font-face { font-family: "Archivo"; src: url("fonts/Archivo-Regular.ttf"); }
+@font-face { font-family: "Barlow Condensed"; src: url("fonts/BarlowCondensed-SemiBold.ttf"); font-weight: 600; }
+@font-face { font-family: "Barlow Condensed"; src: url("fonts/BarlowCondensed-ExtraBoldItalic.ttf"); font-weight: 800; font-style: italic; }
+@font-face { font-family: "Bebas Neue"; src: url("fonts/BebasNeue-Regular.ttf"); }
+@font-face { font-family: "Playfair Display"; src: url("fonts/PlayfairDisplay-SemiBoldItalic.ttf"); font-weight: 600; font-style: italic; }
+@font-face { font-family: "Playfair Display"; src: url("fonts/PlayfairDisplay-ExtraBoldItalic.ttf"); font-weight: 800; font-style: italic; }
+@font-face { font-family: "Cormorant Garamond"; src: url("fonts/CormorantGaramond-MediumItalic.ttf"); font-weight: 500; font-style: italic; }
+@font-face { font-family: "Cormorant Garamond"; src: url("fonts/CormorantGaramond-SemiBoldItalic.ttf"); font-weight: 600; font-style: italic; }
+@font-face { font-family: "Bricolage Grotesque"; src: url("fonts/BricolageGrotesque-Medium.ttf"); font-weight: 500; }
+@font-face { font-family: "Bricolage Grotesque"; src: url("fonts/BricolageGrotesque-ExtraBold.ttf"); font-weight: 800; }
+@font-face { font-family: "Syne"; src: url("fonts/Syne-ExtraBold.ttf"); font-weight: 800; }
+@font-face { font-family: "Unbounded"; src: url("fonts/Unbounded-ExtraBold.ttf"); font-weight: 800; }
+@font-face { font-family: "Inter Tight"; src: url("fonts/InterTight-Medium.ttf"); font-weight: 500; }
+@font-face { font-family: "Inter Tight"; src: url("fonts/InterTight-LightItalic.ttf"); font-weight: 300; font-style: italic; }
 
 * { box-sizing: border-box; }
 html, body {

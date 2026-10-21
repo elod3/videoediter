@@ -15,6 +15,7 @@ comp.motionBlur = true;          // straturile cu .motionBlur = true primesc blu
 var U = Math.min(W, H) / 100 * (H > W ? 1.2 : 1);   // 1U = 1% din latura mică (+20% pe vertical), ca în blocurile HTML
 var VERTICAL = H > W;
 var OUT = 0.4;                   // cât durează ieșirea standard (exitAll)
+var TEMPO = S.tempo === "hyper" ? 0.55 : 1;   // look-ul hyper: toate duratele de mișcare ~ la jumătate
 
 function rgb(hex) {
   hex = String(hex || "#ffffff").replace("#", "");
@@ -192,11 +193,14 @@ function reveal(l, o) {
     var b = a.props.addProperty("ADBE Text Blur");
     if (b) b.setValue([o.blur || 1.6 * U, o.blur || 1.6 * U]);
   }
+  if (o.fill) a.props.addProperty("ADBE Text Fill Color").setValue(rgb(o.fill));   // literele pornesc în altă culoare
   if (o.by === "words") a.adv.property("basedOn").setValue(3);
   a.adv.property("shape").setValue(2);       // rampă: fiecare literă își face tranziția netedă, nu pe rând sec
   if (o.random) { a.adv.property("randomize").setValue(1); a.adv.property("randomSeed").setValue(o.seed || 7); }
   var at = o.at || 0, d = o.dur || 0.7;
-  keys(a.sel.property("ADBE Text Percent Offset"), [[at, 0], [at + d, 100]], o.ease || "out");
+  // rampa trece prin tot textul: la -100 toate literele sunt după rampă (ascunse), la 100 toate înainte (gata).
+  // De la 0, primele litere se vedeau deja pe jumătate înainte de intrare.
+  keys(a.sel.property("ADBE Text Percent Offset"), [[at, -100], [at + d, 100]], o.ease || "out");
   return a;
 }
 
@@ -318,4 +322,72 @@ function camera(o) {
   cam.property("ADBE Camera Options Group").property("ADBE Camera Zoom").setValue(-z0);
   keys(tr(cam, "position"), [[0, [W / 2, H / 2, z0]], [DUR, [W / 2, H / 2, z1]]], o.ease || "inout");
   return cam;
+}
+
+/* posterizeText(l, fps): animația stratului la `fps` cadre/s (Iman: textul „sacadat” la 15, restul fluid).
+   Implicit S.posterize din look; 0 = nimic. */
+function posterizeText(l, fps) {
+  var f = fps == null ? S.posterize : fps;
+  if (f > 0) fx(l, "ec.time.posterizetime", { 1: f });
+  return l;
+}
+
+/* glow(l, radius, intensity): strălucirea discretă a cuvântului special (Glow pe culorile lui) */
+function glow(l, radius, intensity) {
+  return fx(l, "ec.stylize.glow", { 1: 2, 2: 45, 3: radius || 2.5 * U, 4: intensity == null ? 0.7 : intensity });
+}
+
+/* phrase(str, o): fraza cu cuvintele *speciale* marcate cu stele: restul în fontul de titlu al look-ului, cele marcate
+   în fontul special (serif / script) în accent, cu glow. Rândurile se rup la o.maxW. Cuvintele sunt straturi
+   separate (fiecare intră pe rând). o: x, y (centrul frazei), size, maxW, z3d, color, gap (între rânduri), scale.
+   Întoarce {words: [{l, text, special, line}], w, h, lines}. */
+function phrase(str, o) {
+  o = o || {};
+  var size = o.size || 7 * U, maxW = o.maxW || W * 0.86, k = o.scale || 1;
+  var raw = String(str).split(/\s+/), words = [], inSp = false;
+  for (var i = 0; i < raw.length; i++) {
+    if (!raw[i]) continue;
+    if (/^\*/.test(raw[i])) inSp = true;            // *cuvinte speciale* pot fi mai multe: „*passive house*”
+    var sp = inSp;
+    if (/\*[.,!?;:]*$/.test(raw[i])) inSp = false;
+    var t = raw[i].replace(/\*/g, "");
+    var l = text(t, { font: sp ? S.font_special_ps : (o.font || S.font_display_ps), size: sp ? size * 1.18 : size,
+                      color: sp ? S.accent : (o.color || S.ink), z3d: o.z3d !== false, caps: o.caps });
+    if (sp) glow(l, size * 0.22, 0.6);
+    var r = l.sourceRectAtTime(0, false);
+    words.push({ l: l, text: t, special: sp, w: r.width, h: r.height, line: 0 });
+  }
+  var space = size * 0.3, lines = [[]], lw = [0];
+  for (var j = 0; j < words.length; j++) {
+    var cur = lines.length - 1, add = (lines[cur].length ? space : 0) + words[j].w;
+    if (lines[cur].length && lw[cur] + add > maxW) { lines.push([]); lw.push(0); cur++; add = words[j].w; }
+    lines[cur].push(words[j]); lw[cur] += add; words[j].line = cur;
+  }
+  var lh = (o.gap || 1.12) * size, total = lh * lines.length, cx = o.x == null ? W / 2 : o.x, cy = o.y == null ? H / 2 : o.y;
+  for (var a = 0; a < lines.length; a++) {
+    var x = cx - lw[a] / 2 * k, y = cy - total / 2 * k + (a + 0.5) * lh * k;
+    for (var b = 0; b < lines[a].length; b++) {
+      var wd = lines[a][b];
+      tr(wd.l, "position").setValue(wd.l.threeDLayer ? [x + wd.w / 2 * k, y, o.z || 0] : [x + wd.w / 2 * k, y]);
+      if (k !== 1) tr(wd.l, "scale").setValue(wd.l.threeDLayer ? [k * 100, k * 100, 100] : [k * 100, k * 100]);
+      x += (wd.w + space) * k;
+    }
+  }
+  var maxLw = 0;
+  for (var c = 0; c < lw.length; c++) maxLw = Math.max(maxLw, lw[c]);
+  return { words: words, w: maxLw * k, h: total * k, lines: lines.length };
+}
+
+/* phraseIn(ph, at, o): cuvintele intră pe rând (Iman: de jos, din blur, literele pornesc galbene și se așază în
+   culoarea lor; animația textului la S.posterize cadre/s). o.times: secunda fiecărui cuvânt (pe voce); altfel
+   o.stagger. o.dur: cât durează un cuvânt. */
+function phraseIn(ph, at, o) {
+  o = o || {};
+  var st = o.stagger == null ? 0.12 * TEMPO : o.stagger, d = o.dur || 0.6 * TEMPO;
+  for (var i = 0; i < ph.words.length; i++) {
+    var w = ph.words[i], t = o.times && o.times[i] != null ? o.times[i] : at + i * st;
+    reveal(w.l, { at: t, dur: d, y: (o.y == null ? 2.4 : o.y) * U, blur: 1.4 * U,
+                  fill: w.special ? null : (o.fill || "#FFD45A"), ease: "out" });
+    posterizeText(w.l);
+  }
 }

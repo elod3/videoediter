@@ -86,3 +86,61 @@ def test_cookbook_snippets_run():
         finally:
             shutil.rmtree(work, ignore_errors=True)
     assert not bad, "\n".join(bad)
+
+
+def test_looks_have_their_fonts_and_tempo():
+    import shutil
+    import subprocess
+    from pathlib import Path
+
+    if not shutil.which("fc-scan"):
+        pytest.skip("fără fontconfig (fc-scan)")
+    fonts = Path(mo.__file__).parent / "fonts"
+    have = {subprocess.run(["fc-scan", "--format", "%{postscriptname}\n", str(p)], capture_output=True,
+                           text=True).stdout.split("\n")[0] for p in fonts.glob("*.ttf")}
+    have |= {"LeagueGothic-Regular", "Montserrat-Black"}     # fonturi variabile: instanța aleasă după nume
+    for name, st in mo.styles_list().items():
+        if "tempo" not in st:
+            continue                                         # pachetele vechi, fără tempo
+        assert st["tempo"] in ("chill", "hyper"), name
+        for key in ("font_display", "font_special", "font_huge"):
+            ps = ec.PS_FONTS.get(st[key])
+            assert ps and ps in have, f"{name}.{key}={st[key]} fără fișier .ttf"
+        mo.resolve_style(name)                               # culorile sunt valide
+
+
+def test_canvas_and_phrase_sounds_follow_the_camera_and_stars():
+    hs = mo.hits("ae_canvas", {"stops": ["a", "b", "c"], "times": [0, 3, 6]}, 10.0, 8.0)
+    whooshes = [at for k, at, _ in hs if k == "whoosh"]
+    assert len(whooshes) == 2 and abs(whooshes[0] + 0.38 - (13 - 0.5)) < 0.01   # vârful pe mijlocul zborului
+    hs = mo.hits("ae_phrase", {"text": "nu muncești pentru *bani*", "times": [0, 0.3, 0.6, 0.9]}, 0.0, 3.0)
+    assert ("impact", 0.9, 0) in hs                          # cuvântul cu stele e lovitura
+    with pytest.raises(ValueError):
+        mo.validate("ae_canvas", {}, 4.0, {})                # stops e obligatoriu
+
+
+def test_sfx_auto_follows_the_tempo(vhome, talking_video):
+    p = Project("tempo")
+    p.add_asset(talking_video, "a0")
+    p.add_clip("a0", 0, 8)
+    for t in (0.5, 2.0, 3.5, 5.0):
+        p.motion_add("ae_title_3d", t, t + 1.4, {"word": "UNU"})
+    counts = {}
+    for look in ("hyper", "iman_paper"):
+        p.motion_style_set(look, palette="")
+        p.sfx_auto()
+        counts[look] = sum(1 for x in p.tl.sfx if x.kind == "whoosh")
+    assert counts["hyper"] > counts["iman_paper"]           # chill: whoosh-uri rare
+
+
+@needs_ec
+def test_canvas_and_phrase_render():
+    st = mo.resolve_style("iman_paper")
+    a = ec.still("ae_canvas", {"stops": ["din *nimic*", "spre *ceva*"], "times": [0, 2]}, st, 270, 480, 4.0, 3.0)
+    b = ec.still("ae_phrase", {"text": "nu pentru *bani*"}, mo.resolve_style("hyper"), 270, 480, 2.0, 1.2)
+    import cv2
+
+    ca = cv2.imdecode(np.frombuffer(a, np.uint8), cv2.IMREAD_UNCHANGED)
+    cb = cv2.imdecode(np.frombuffer(b, np.uint8), cv2.IMREAD_UNCHANGED)
+    assert ca.ndim == 3 and (ca.shape[2] == 3 or ca[..., 3].min() == 255)   # canvas: pe tot ecranul, opac
+    assert 0 < (cb[..., 3] > 0).mean() < 0.9                 # fraza: text peste video, restul transparent

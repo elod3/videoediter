@@ -1,0 +1,51 @@
+{
+ "name": "film",
+ "label": "Documentar cinematic, cald",
+ "about": "Negru cald, text crem, accent chihlimbar; sans fin + serif italic pentru cuvântul important; aproape fără animație, tăieturi pe respirație, subtitrări mici italice.",
+ "font_display": "Inter Tight",
+ "weight_display": 500,
+ "font_body": "Inter Tight",
+ "weight_body": 500,
+ "font_accent": "Cormorant Garamond",
+ "font_huge": "Bebas Neue",
+ "font_script": "Great Vibes",
+ "text_case": "none",
+ "tracking": -0.02,
+ "line_height": 0.98,
+ "colors": {
+  "ink": "#F2E6D0",
+  "muted": "rgba(242,230,208,.62)",
+  "accent": "#E8A23A",
+  "accent2": "#8FB3C9",
+  "panel": "rgba(13,11,9,.9)",
+  "bg": "#0D0B09",
+  "bg2": "#1A1612",
+  "line": "rgba(242,230,208,.12)"
+ },
+ "ease_in": "0.16,1,0.3,1",
+ "ease_out": "0.7,0,0.84,0",
+ "ease_pop": "0.34,1.3,0.64,1",
+ "dur_in": 0.8,
+ "dur_out": 0.45,
+ "stagger": 0.07,
+ "blur_in": 1.6,
+ "radius": 0,
+ "shadow": 0.35,
+ "grain": 0.07,
+ "mark": "color",
+ "panels": false,
+ "density": {
+  "intro_per_min": 8,
+  "body_per_min": 2
+ },
+ "sfx": {
+  "in": "whoosh",
+  "pop": "pop",
+  "chapter": "riser"
+ },
+ "captions": "clean",
+ "font_special": "Cormorant Garamond",
+ "font_caption": "Inter Tight Italic",
+ "tempo": "chill",
+ "posterize": 0
+}

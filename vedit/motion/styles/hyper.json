@@ -1,0 +1,51 @@
+{
+ "name": "hyper",
+ "label": "Hyper: totul repede, tăios, cu sunet pe fiecare mișcare",
+ "about": "Pentru reels de energie: intrări de 0,2-0,35 s cu overshoot, stagger 25 ms, motion blur mare, camera care pocnește în loc să alunece, cuvinte care schimbă culoarea pe beat, un sunet (swipe / click / impact) pe fiecare mișcare. Condensat uriaș + sans gros; galben acid pe negru.",
+ "font_display": "Montserrat",
+ "weight_display": 900,
+ "font_body": "Montserrat",
+ "weight_body": 800,
+ "font_accent": "Playfair Display Black",
+ "font_huge": "Anton",
+ "font_script": "Kaushan Script",
+ "text_case": "upper",
+ "tracking": -0.01,
+ "line_height": 0.9,
+ "colors": {
+  "ink": "#FFFFFF",
+  "muted": "rgba(255,255,255,.85)",
+  "accent": "#D4FF3A",
+  "accent2": "#FF3B30",
+  "panel": "rgba(8,8,8,.92)",
+  "bg": "#0A0A0A",
+  "bg2": "#161616",
+  "line": "rgba(255,255,255,.2)"
+ },
+ "ease_in": "0.22,1,0.36,1",
+ "ease_out": "0.8,0,0.9,0",
+ "ease_pop": "0.3,1.6,0.6,1",
+ "dur_in": 0.32,
+ "dur_out": 0.18,
+ "stagger": 0.025,
+ "blur_in": 2.6,
+ "radius": 3,
+ "shadow": 0.35,
+ "grain": 0.0,
+ "mark": "color",
+ "panels": false,
+ "density": {
+  "intro_per_min": 24,
+  "body_per_min": 12
+ },
+ "sfx": {
+  "in": "swipe",
+  "pop": "click",
+  "chapter": "impact"
+ },
+ "captions": "word_pop",
+ "font_special": "Playfair Display Black",
+ "font_caption": "Montserrat",
+ "tempo": "hyper",
+ "posterize": 0
+}

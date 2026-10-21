@@ -236,12 +236,30 @@ def hits(block: str, params: dict, start: float, dur: float) -> list[tuple[str, 
     out: list[tuple[str, float, float]] = []
     spec = BLOCK_HELP.get(block, {})
     if spec.get("engine") == "effectcraft":  # rețetele își declară loviturile în antet (@hits)
+        if spec.get("hits") == "stops":   # ae_canvas: whoosh cu vârful pe drumul camerei, pop discret pe stație
+            n = len(P.get("stops") or [])
+            given = list(P.get("times") or [])
+            times = [float(given[i]) if i < len(given) else (0.0 if i == 0 else i * (dur - 1.5) / max(n - 1, 1))
+                     for i in range(n)]
+            for i in range(1, n):
+                fly = min(1.0, (times[i] - times[i - 1]) * 0.6)
+                out.append(("whoosh", start + times[i] - fly / 2 - 0.38, -2))
+                out.append(("pop", start + times[i] + 0.05, -7))
+            return out
         if spec.get("hits") == "times":   # pe cuvintele spuse: impact pe cele din emphasis, pop din două în două
             words = str(P.get("text", "")).split()
             times = list(P.get("times") or [])
             while len(times) < len(words):
                 times.append(times[-1] + max(0.6, dur * 0.65) / max(len(words), 1) if times else 0.05)
             em = {str(w).lower() for w in P.get("emphasis") or []}
+            inside = False
+            for w in words:                     # *cuvinte speciale*, și pe mai multe cuvinte: „*passive house*”
+                inside = inside or w.startswith("*")
+                if inside:
+                    em.add(w.strip(".,!?;:*").lower())
+                if w.rstrip(".,!?;:").endswith("*"):
+                    inside = False
+            words = [w.replace("*", "") for w in words]
             return [("impact" if w.lower().strip(".,!?") in em else "pop", start + t, 0 if w.lower().strip(".,!?") in em
                      else -5) for i, (w, t) in enumerate(zip(words, times))
                     if w.lower().strip(".,!?") in em or i % 2 == 0]
