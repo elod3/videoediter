@@ -43,7 +43,8 @@ def test_prepare_aligns_peak_and_onset(tmp_path):
     win = 960
     rms = np.sqrt(np.convolve((y ** 2).mean(1), np.ones(win) / win, "same"))
     assert abs(rms.argmax() / sr - 0.38) < 0.03                          # vârful cade unde cade și la cel sintetizat
-    assert abs(np.abs(y).max() - 10 ** (-3 / 20)) < 0.02                 # normalizat la -3 dBFS
+    loud = np.sqrt(np.convolve((y ** 2).mean(1), np.ones(4800) / 4800, "valid").max())
+    assert abs(20 * np.log10(loud) - sfxlib.LOUD_DB) < 0.5 and np.abs(y).max() < 0.9   # aceeași tărie, vârf sub -1
     hit = np.zeros(sr * 2)
     hit[int(sr * 0.7):int(sr * 0.75)] = 0.5                               # impact după 0,7 s de liniște
     _wav(tmp_path / "i.wav", hit)
@@ -71,6 +72,10 @@ def test_library_pick_import_and_fallback(tmp_path, monkeypatch, vhome):
     picks = {sfxlib.pick("whoosh", x / 10) for x in range(30)}
     assert len(picks) == 2                                                # variante diferite pe momente diferite
     assert sfx_path("whoosh", 1.0) == a                                   # randarea folosește biblioteca
+    idx = sfxlib.index()
+    idx["whoosh"][0]["q"] = 2                                             # o sursă mai bună: doar ea se alege
+    sfxlib._save_index(sfxlib.lib_dir(), idx)
+    assert {sfxlib.pick("whoosh", x / 10) for x in range(30)} == {sfxlib.lib_dir() / idx["whoosh"][0]["file"]}
     monkeypatch.setenv("VEDIT_SFX_SYNTH", "1")
     assert sfx_path("whoosh").parent.name == ".sfx"
 
@@ -78,7 +83,9 @@ def test_library_pick_import_and_fallback(tmp_path, monkeypatch, vhome):
 def test_sources_manifest_is_pinned():
     spec = json.loads(sfxlib.SOURCES.read_text())
     for s in spec["sources"]:
-        assert "CC0" in s["license"]
+        assert "CC0" in s["license"] or s["name"] == "sonniss-gdc"   # Sonniss: royalty-free, fără redistribuire
+        for f in s.get("members", []):
+            assert len(f["sha256"]) == 64 and f["kind"] in sfxlib.SHAPE and f["zip"].startswith("https://downloads.sonniss.com/")
         for f in s.get("files", []):
             assert len(f["sha256"]) == 64 and f["kind"] in sfxlib.SHAPE
         if "zip" in s:

@@ -13,6 +13,8 @@ Env:
   VEDIT_MATTE       auto (RVM dacă se poate, altfel MODNet) | rvm | modnet
   VEDIT_RVM_MODEL   cale / URL către modelul RVM sau „resnet50” (implicit rvm_mobilenetv3_fp32 de pe GitHub, ~15 MB)
   VEDIT_SEG_MODEL   cale sau URL către modelul MODNet (implicit de pe Hugging Face, ~25 MB); setat => MODNet
+  VEDIT_MATTE_SIZE  latura mare a măștii RVM în px (implicit 1920, niciodată peste sursă)
+  VEDIT_MATTE_FPS   cadre/s ale măștii RVM (implicit 30)
 """
 from __future__ import annotations
 
@@ -32,6 +34,11 @@ RVM_URL = "https://github.com/PeterL1n/RobustVideoMatting/releases/download/v1.0
 RVM_BEST_URL = "https://github.com/PeterL1n/RobustVideoMatting/releases/download/v1.0.0/rvm_resnet50_fp32.onnx"
 CHUNK = 10.0     # masca unui video se calculează pe bucăți de atâtea secunde din sursă, doar unde e nevoie
 PREROLL = 1.0    # secunde de dinaintea bucății, doar ca starea recurentă să fie deja „caldă” la începutul ei
+# RVM la rezoluția sursei și la cadența montajului: la 720 px / 15 cadre/s marginea se înmuia la mărire și masca
+# rămânea în urma mâinilor (fundalul vechi se vedea ca o dungă pe umeri și lângă degete). Rețeaua vede tot ~512 px;
+# doar rafinarea marginilor lucrează la rezoluția întreagă: 1080p costă ~0,13 s pe cadru, față de 0,07 s la 720.
+RVM_SIZE = int(os.environ.get("VEDIT_MATTE_SIZE", "1920"))
+RVM_FPS = float(os.environ.get("VEDIT_MATTE_FPS", "30"))
 
 
 def _fetch(src: str, name: str, env: str) -> Path:
@@ -124,8 +131,8 @@ class _Matter:
         self.both = self.rvm is not None and keep == "subject"
         if self.rvm is None or self.both:
             self.cv2, self.net = _net()
-        if self.rvm is not None:  # RVM: rezoluție mai mare (marginile părului) și mai multe cadre (e recurent)
-            fps, size = max(fps, 15.0), max(size, 720)
+        if self.rvm is not None:  # RVM: rezoluția sursei (marginile părului) și cadența montajului (e recurent)
+            fps, size = max(fps, RVM_FPS), min(max(size, RVM_SIZE), max(width, height))
             s = size / max(width, height)
             self.mw, self.mh = max(32, int(width * s) // 2 * 2), max(32, int(height * s) // 2 * 2)
         else:

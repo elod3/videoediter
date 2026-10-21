@@ -4,7 +4,7 @@
     vedit-sfx import <folder> # adaugă un pachet al tău (Sonniss, cumpărat, înregistrat), clasat după numele fișierelor
     vedit-sfx list            # ce e în bibliotecă
 
-Fiecare sunet e pregătit o dată (48 kHz stereo, liniștea tăiată, vârful la -3 dBFS) și tăiat după rolul lui,
+Fiecare sunet e pregătit o dată (48 kHz stereo, liniștea tăiată, aceeași tărie: LOUD_DB, vârful sub -1 dBFS) și tăiat după rolul lui,
 ca să cadă la fel ca efectul sintetizat pe care îl înlocuiește: whoosh-ul are vârful în același loc, riser-ul se
 termină exact pe moment, impactul pornește imediat. La randare se alege o variantă după momentul din clip,
 deterministă: același montaj sună la fel, dar două whoosh-uri la rând nu sunt identice.
@@ -36,6 +36,7 @@ SHAPE = {
     "impact": ("onset", 1.6), "bass_drop": ("onset", 2.2), "pop": ("onset", 0.35), "click": ("onset", 0.25),
     "ding": ("onset", 1.2), "camera": ("onset", 0.9), "glitch": ("onset", 0.6), "error": ("onset", 0.8),
 }
+LOUD_DB = -16.0   # RMS-ul celei mai tari ferestre de 100 ms, la fel pentru toate: tipul își pune singur nivelul la mix
 # cuvinte din numele fișierelor, pentru `import` (pachete străine)
 KEYWORDS = [
     ("riser", ["riser", "rise", "uplifter"]), ("buildup", ["buildup", "build-up", "build_up", "tension"]),
@@ -67,12 +68,15 @@ def _save_index(root: Path, idx: dict) -> None:
 
 
 def pick(kind: str, at: float) -> Path | None:
-    """Varianta pentru un efect la momentul `at`; None dacă biblioteca n-are tipul ăsta."""
+    """Varianta pentru un efect la momentul `at`; None dacă biblioteca n-are tipul ăsta. Dintre surse, doar cele
+    de calitatea cea mai bună care au tipul (Sonniss înaintea pachetelor CC0 de joc)."""
     root = lib_dir()
     items = index(root).get(kind) or []
     items = [x for x in items if (root / x["file"]).exists()]
     if not items:
         return None
+    best = max(x.get("q", 1) for x in items)
+    items = [x for x in items if x.get("q", 1) == best]
     i = int(hashlib.sha1(f"{kind}:{round(at, 2)}".encode()).hexdigest(), 16) % len(items)
     return root / items[i]["file"]
 
@@ -126,14 +130,18 @@ def prepare(src: Path, kind: str, dst: Path) -> float:
         x[:fade_in] *= np.linspace(0, 1, fade_in)[:, None]
     if fade_out:
         x[-fade_out:] *= np.linspace(1, 0, fade_out)[:, None]
+    # după cât de tare se aude (cea mai tare fereastră de 100 ms), nu după vârf: la vârf egal, un boom de trailer
+    # ieșea cu 17 dB peste fâșâitul unei haine. Vârful rămâne sub -1 dBFS.
+    win = max(1, min(len(x), int(SR * 0.1)))
+    loud = float(np.sqrt(np.convolve((x ** 2).mean(1), np.ones(win) / win, mode="valid").max())) or 1e-6
     peak = float(np.abs(x).max()) or 1.0
-    x = x / peak * 10 ** (-3 / 20)
+    x = x * min(10 ** (LOUD_DB / 20) / loud, 10 ** (-1 / 20) / peak)
     dst.parent.mkdir(parents=True, exist_ok=True)
     write_wav(dst, x)
     return round(len(x) / SR, 3)
 
 
-def _add(root: Path, idx: dict, src: Path, kind: str, name: str, source: str, license_: str) -> bool:
+def _add(root: Path, idx: dict, src: Path, kind: str, name: str, source: str, license_: str, q: int = 1) -> bool:
     safe = re.sub(r"[^a-z0-9_-]+", "-", name.lower()).strip("-")[:60] or "sfx"
     rel = f"{kind}/{source}-{safe}.wav"
     try:
@@ -142,7 +150,7 @@ def _add(root: Path, idx: dict, src: Path, kind: str, name: str, source: str, li
         print(f"  sar peste {name}: {e}", file=sys.stderr)
         return False
     items = [x for x in idx.setdefault(kind, []) if x["file"] != rel]
-    items.append({"file": rel, "dur": dur, "source": source, "license": license_, "name": name})
+    items.append({"file": rel, "dur": dur, "source": source, "license": license_, "name": name, "q": q})
     idx[kind] = sorted(items, key=lambda x: x["file"])
     return True
 
@@ -151,6 +159,50 @@ def _get(url: str, timeout: float = 120) -> bytes:
     req = urllib.request.Request(url, headers={"User-Agent": "vedit-sfx/1 (+https://github.com/elod3)"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return r.read()
+
+
+class _Remote(io.RawIOBase):
+    """Fișier de pe HTTP citit pe bucăți (Range): din arhivele mari (Sonniss, GBs) luăm doar sunetele alese."""
+
+    def __init__(self, url: str, headers: dict[str, str]):
+        self.url, self.headers, self.pos = url, headers, 0
+        with self._range(0, 15) as r:
+            self.size = int(r.headers["Content-Range"].split("/")[1])
+
+    def _range(self, a: int, b: int):
+        import time
+
+        for k in range(6):  # CDN-ul dă uneori 200 (tot fișierul) în loc de 206: închidem și mai încercăm
+            req = urllib.request.Request(self.url, headers={**self.headers, "Range": f"bytes={a}-{b}"})
+            r = urllib.request.urlopen(req, timeout=60)
+            if r.status == 206:
+                return r
+            r.close()
+            time.sleep(1 + k)
+        raise OSError(f"{self.url}: serverul nu dă bucăți (Range)")
+
+    def readable(self) -> bool:
+        return True
+
+    def seekable(self) -> bool:
+        return True
+
+    def tell(self) -> int:
+        return self.pos
+
+    def seek(self, off: int, whence: int = 0) -> int:
+        self.pos = off if whence == 0 else self.pos + off if whence == 1 else self.size + off
+        return self.pos
+
+    def readinto(self, b) -> int:
+        n = min(len(b), self.size - self.pos)
+        if n <= 0:
+            return 0
+        with self._range(self.pos, self.pos + n - 1) as r:
+            d = r.read()
+        b[:len(d)] = d
+        self.pos += len(d)
+        return len(d)
 
 
 def fetch(root: Path | None = None, only: str | None = None, log=print) -> dict[str, int]:
@@ -165,7 +217,7 @@ def fetch(root: Path | None = None, only: str | None = None, log=print) -> dict[
             if only and s["name"] != only:
                 continue
             log(f"{s['name']} ({s['license']})")
-            n = 0
+            n, q = 0, s.get("quality", 1)
             if "files" in s:
                 for f in s["files"]:
                     data = _get(f["url"])
@@ -174,7 +226,7 @@ def fetch(root: Path | None = None, only: str | None = None, log=print) -> dict[
                         continue
                     p = tmp / (f["name"] + Path(f["url"]).suffix)
                     p.write_bytes(data)
-                    n += _add(root, idx, p, f["kind"], f["name"], s["name"], s["license"])
+                    n += _add(root, idx, p, f["kind"], f["name"], s["name"], s["license"], q)
             if "zip" in s:
                 data = _get(s["zip"]["url"], 300)
                 if hashlib.sha256(data).hexdigest() != s["zip"]["sha256"]:
@@ -191,10 +243,32 @@ def fetch(root: Path | None = None, only: str | None = None, log=print) -> dict[
                             continue
                         p = tmp / nm
                         p.write_bytes(z.read(info))
-                        n += _add(root, idx, p, kind, Path(nm).stem, s["name"], s["license"])
+                        n += _add(root, idx, p, kind, Path(nm).stem, s["name"], s["license"], q)
+            for url, members in _by_archive(s.get("members", [])).items():
+                try:
+                    z = zipfile.ZipFile(io.BufferedReader(_Remote(url, s.get("headers", {})), buffer_size=1 << 16))
+                except (OSError, zipfile.BadZipFile) as e:
+                    log(f"  {Path(url).name}: {e}")
+                    continue
+                with z:
+                    for f in members:
+                        data = z.read(f["path"])
+                        if hashlib.sha256(data).hexdigest() != f["sha256"]:
+                            log(f"  {f['name']}: fișierul din arhivă s-a schimbat (sha256 diferit), îl sar")
+                            continue
+                        p = tmp / (re.sub(r"[^A-Za-z0-9_-]+", "-", f["name"]) + Path(f["path"]).suffix)
+                        p.write_bytes(data)
+                        n += _add(root, idx, p, f["kind"], f["name"], s["name"], s["license"], q)
             log(f"  {n} sunete")
     _save_index(root, idx)
     return {k: len(v) for k, v in idx.items()}
+
+
+def _by_archive(members: list[dict]) -> dict[str, list[dict]]:
+    out: dict[str, list[dict]] = {}
+    for f in members:
+        out.setdefault(f["zip"], []).append(f)
+    return out
 
 
 def classify(name: str) -> str | None:

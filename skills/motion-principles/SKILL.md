@@ -192,6 +192,12 @@ același sunet de 3 ori la rând; nu sunet pe fiecare cuvânt. `sfx_auto` aplic�
 12. Animație care începe înainte de cuvânt (spoiler) sau mult după (decalaj).
 13. Cifre, recenzii sau capturi inventate (nu e animație, dar ucide tot).
 
+### Catalogul de efecte (cel mai des motiv pentru „pare AI”)
+Fiecare lovitură în alt stil (3D, apoi metal extrudat, apoi stivă, apoi particule) arată ca un demo de template.
+Designerii buni fac un sistem: un stil de cuvânt mare, un stil de frază, un accent, două fonturi, repetate. Varietatea
+vine din conținut (ce cuvânt, cât de mare, unde stă) și din timing, nu din alt efect. Particulele, razele de lumină și
+exploziile de lumină: cel mult unul pe clip, cu motiv.
+
 ## 14. Verificarea pe cadre (înainte de predare)
 
 Pentru fiecare bloc, `motion_preview` (sau `timeline_frame`) la 3 momente: în mijlocul intrării, pe

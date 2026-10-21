@@ -13,6 +13,25 @@ BIG = {"stack_title", "kinetic", "headline", "chapter", "stat", "quote", "day_co
        "compare", "list", "steps", "logo_reveal", "scene_card", "extrude", "review", "progress"}
 
 
+# un singur limbaj vizual pe clip: blocurile care fac același lucru, în stiluri diferite
+FAMILY = {
+    "cuvânt mare": {"stack_title", "ae_title_3d", "extrude", "ae_sweep_title", "title_card", "chapter"},
+    "frază": {"kinetic", "ae_kinetic", "orbit_words", "headline", "quote"},
+    "cifră": {"counter", "ae_counter", "stat", "day_counter"},
+    "nume": {"lower_third", "ae_lower_third"},
+}
+NAME = FAMILY["nume"]
+DECOR = {"particles", "light_rays", "ae_burst", "speed_lines"}
+# începuturi care pun contextul înaintea ideii: omul a dat deja scroll până ajunge la ce contează
+WEAK_OPEN = ("în momentul de față", "în ziua de azi", "în zilele noastre", "astăzi", "azi vreau", "bună", "salut",
+             "hello", "hei ", "deci", "așa ", "ok ", "în primul rând", "mă numesc", "eu sunt", "numele meu",
+             "vreau să vă", "o să vă", "hai să", "în acest video", "în clipul ăsta", "today", "so ", "hi ",
+             "in this video", "i want to", "let me", "pe piață")
+FRAGMENT = {"de", "al", "a", "ale", "cu", "la", "și", "pe", "în", "din", "ca", "of", "and", "to", "with", "the"}
+STRONG = ("cel mai", "cea mai", "singur", "niciodată", "greșeal", "secret", "de ce", "nimeni", "toată lumea",
+          "adevăr", "mit", "problema", "never", "mistake", "nobody", "why", "the only", "most")
+
+
 @dataclass
 class Issue:
     level: str          # P0 / P1 / P2
@@ -63,12 +82,28 @@ def check(tl: Timeline) -> list[Issue]:
             out.append(Issue(lvl, a, f"{gap:.1f} s fără nicio schimbare pe ecran",
                              "o tăietură / punch-in (zoom_on_words, auto_pacing) sau un bloc pe cuvântul de acolo"))
 
-    # 3. hook gol pe reel
+    # 3. hook-ul: o idee mare în prima secundă, nu numele vorbitorului și nici fraza de context
     if reel and dur > 6:
-        early = [m for m in tl.motion if m.start < 2.5] + [g for g in tl.graphics if g.start < 2.5]
+        early = [m for m in tl.motion if m.start < 2.5 and m.block not in NAME | DECOR] + \
+            [g for g in tl.graphics if g.start < 2.5 and g.kind != "lower_third"]
         if not early and not any(t.start < 2.5 for t in tl.texts):
-            out.append(Issue("P1", 0.0, "nimic grafic în primele 2.5 s (hook-ul)",
-                             "cuvântul-lovitură al ideii ca stack_title cu behind=true, sau orbit_words"))
+            out.append(Issue("P1", 0.0, "nicio idee pe ecran în primele 2.5 s (hook-ul)",
+                             "cuvântul-lovitură al ideii ca stack_title / ae_title_3d cu behind=true, din prima secundă"))
+        elif min(x.start for x in [*early, *[t for t in tl.texts if t.start < 2.5]]) > 1.0:
+            out.append(Issue("P2", 0.0, "primul text mare vine după prima secundă",
+                             "hook-ul pornește la 0.0-0.3 s: omul decide în prima secundă dacă rămâne"))
+        names = [m for m in tl.motion if m.block in NAME and m.start < 3.0] + \
+            [g for g in tl.graphics if g.kind == "lower_third" and g.start < 3.0]
+        if names:
+            out.append(Issue("P1", names[0].start, "numele vorbitorului în hook",
+                             "mută banda cu numele după hook (4-8 s) sau la final; primele secunde sunt ideea"))
+        opening = " ".join(c.text for c in tl.captions if c.start < 2.5).lower().strip(" .,…")
+        if opening.startswith(WEAK_OPEN):
+            best = strongest_line(tl)
+            fix = (f"deschide cu „{best[2]}” ({best[0]:.1f}-{best[1]:.1f} s): hook_teaser(start={best[0]:.2f}, "
+                   f"end={best[1]:.2f}) sau mută clipul la început" if best else
+                   "taie începutul până la prima frază cu o cifră, o promisiune sau o contradicție")
+            out.append(Issue("P1", 0.0, f"începe cu context: „{opening[:50]}”", fix))
 
     # 4. două elemente mari în același timp
     big = sorted([m for m in tl.motion if m.block in BIG], key=lambda m: m.start)
@@ -132,8 +167,55 @@ def check(tl: Timeline) -> list[Issue]:
         if m.block in ("light_rays", "particles") and m.end - m.start > 0.6 * dur and dur > 10:
             out.append(Issue("P1", m.start, f"{m.id} ({m.block}) ține {m.end - m.start:.0f} s din {dur:.0f}",
                              "pune-l doar pe momentul care îl cere (2-6 s)"))
+    # 11. un singur limbaj vizual: același tip de bloc în stiluri diferite arată ca un demo de template
+    used = {m.block for m in tl.motion}
+    for fam, blocks in FAMILY.items():
+        mix = sorted(used & blocks)
+        if len(mix) > (1 if fam == "cuvânt mare" else 2):
+            out.append(Issue("P1", -1, f"{fam} în {len(mix)} stiluri ({', '.join(mix)})",
+                             f"un singur stil de {fam} pe tot clipul, repetat: ritmul vine din conținut, nu din efecte"))
+    styles = used - DECOR
+    if reel and len(styles) > 6:
+        out.append(Issue("P1", -1, f"{len(styles)} blocuri diferite în {dur:.0f} s: arată ca un catalog de efecte",
+                         "2-4 blocuri, aceleași culori și fonturi, repetate; restul doar subtitrări și tăieturi"))
+    deco = sorted([m for m in tl.motion if m.block in DECOR], key=lambda m: m.start)
+    if reel and len(deco) > 1:
+        out.append(Issue("P1", deco[1].start, f"decor de atmosferă de {len(deco)} ori ({', '.join(m.block for m in deco)})",
+                         "particulele, razele și exploziile de lumină sunt semnul nr. 1 de AI: maxim unul, cu motiv"))
     order = {"P0": 0, "P1": 1, "P2": 2}
     return sorted(out, key=lambda x: (order[x.level], x.at))
+
+
+def strongest_line(tl: Timeline, after: float = 2.5) -> tuple[float, float, str] | None:
+    """Bucata din montaj (subtitrări consecutive, 1.5-5.5 s) cea mai bună de hook: cifră, procent, superlativ,
+    contradicție, întrebare; mai bine dacă se termină la final de frază. (start, end, text) sau None."""
+    import re
+
+    caps = sorted(tl.captions, key=lambda c: c.start)
+    best, score = None, 0.0
+    for i, c0 in enumerate(caps):
+        if c0.start < after:
+            continue
+        for j in range(i, len(caps)):
+            a, b = c0.start, caps[j].end
+            if b - a > 5.5:
+                break
+            text = " ".join(c.text for c in caps[i:j + 1]).strip()
+            words, low = len(text.split()), text.lower()
+            ends = bool(re.search(r"[.?!]$", caps[j].text.strip()))
+            if b - a < 1.5 or not 3 <= words <= 14:
+                if ends:
+                    break
+                continue
+            sc = 3.0 * bool(re.search(r"\d", low)) + 2.0 * ("%" in low or "procent" in low) + \
+                1.5 * sum(w in low for w in STRONG) + 1.0 * low.endswith("?") + \
+                0.8 * bool(re.search(r"[.?!]$", text)) - 0.08 * abs(words - 8) - \
+                2.0 * (low.split()[0] in FRAGMENT)       # „de energie anual...” e o bucată, nu o idee
+            if sc > score:
+                best, score = (a, b, text), sc
+            if ends:
+                break                                    # hook-ul nu trece peste finalul frazei
+    return best if score >= 1.5 else None
 
 
 def faces_covered(tl: Timeline, path: str) -> list[Issue]:

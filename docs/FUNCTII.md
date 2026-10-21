@@ -131,7 +131,7 @@ capitole care se descifrează, card 3D cu poză, cursor care apasă pe CTA.
 | Caută muzică (`music_find`, `music_use`) | 1.443 de piese Kevin MacLeod (CC BY, creditul intră singur în descrierea postării) + piesele tale (`vedit-music import`), după stare, BPM, durată |
 | Volum per clip (`clip_volume`) | |
 | Loudness | automat -14 LUFS (TikTok / YouTube / Instagram), verificat la QA |
-| Efecte sonore (`sfx_add`, `sfx_auto`, `sfx_remove`) | biblioteca reală CC0 (`vedit-sfx fetch`: 178 de sunete în 13 tipuri, alt sunet la fiecare apariție) sau pachetul tău (`vedit-sfx import`); fără bibliotecă, cele 9 sintetizate. Tipuri: whoosh, swipe, pop, click, impact, riser, buildup, reverse, ding, bass drop, camera, glitch, error, bleep |
+| Efecte sonore (`sfx_add`, `sfx_auto`, `sfx_remove`) | biblioteca reală (`vedit-sfx fetch`: ~220 de sunete în 13 tipuri; 42 din bibliotecile profesionale Sonniss GDC, preferate celor CC0; toate la aceeași tărie; alt sunet la fiecare apariție) sau pachetul tău (`vedit-sfx import`); fără bibliotecă, cele 9 sintetizate. Tipuri: whoosh, swipe, pop, click, impact, riser, buildup, reverse, ding, bass drop, camera, glitch, error, bleep |
 | Cenzură (`censor_words`) | bip ca la TV sau liniște, exact pe cuvânt; listă de înjurături ro / en / hu; „p***” în subtitrări |
 | Beat-uri (`beats_detect`) | BPM și beat-urile piesei |
 

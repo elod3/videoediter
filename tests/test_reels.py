@@ -407,6 +407,25 @@ def test_reel_check_flags_slop(vhome, talking_video):
     p.motion_add("light_rays", 0.0, 15.0)
     rep = p.reel_check()
     assert "particles de 2 ori" in rep and "light_rays) ține 15 s" in rep
+    assert "decor de atmosferă de 3 ori" in rep
+
+
+def test_reel_check_hook_and_one_visual_language():
+    from vedit.reelcheck import check, report, strongest_line
+    from vedit.timeline import Caption, Clip, Motion, Timeline
+
+    tl = Timeline(width=1080, height=1920, clips=[Clip(id="c0", asset="a0", src_in=0, src_out=12)])
+    tl.captions = [Caption(start=0.1, end=1.2, text="În momentul de față"), Caption(start=1.2, end=2.4, text="pe piață"),
+                   Caption(start=6.0, end=7.2, text="care reduce consumul"), Caption(start=7.2, end=8.4, text="de energie"),
+                   Caption(start=8.4, end=9.6, text="cu 90%."), Caption(start=10.0, end=11.0, text="Mulțumesc.")]
+    a, b, text = strongest_line(tl)
+    assert (a, b) == (6.0, 9.6) and text.endswith("90%.")        # fraza întreagă, nu „de energie cu 90%”
+    tl.motion = [Motion(id=f"m{i}", block=blk, start=s0, end=s0 + 2) for i, (blk, s0) in enumerate(
+        [("ae_lower_third", 0.1), ("stack_title", 3.0), ("extrude", 6.0), ("ae_title_3d", 9.0)])]
+    rep = report(check(tl))
+    assert "numele vorbitorului în hook" in rep and "nicio idee pe ecran" in rep    # banda cu numele nu e hook
+    assert "începe cu context" in rep and "hook_teaser(start=6.00, end=9.60)" in rep
+    assert "cuvânt mare în 3 stiluri" in rep
 
 
 def test_frame_at_and_scene_card(vhome, talking_video):

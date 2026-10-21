@@ -240,7 +240,7 @@ class EditOps:
         return n
 
     def background(self, clip_ids: str, mode: str = "blur", value: str = "", scale: float = 1.0, x: float = 0.5,
-                   y: float = 1.0, move: float = 0.0, matte: str = "subject") -> str:
+                   y: float = 1.0, move: float = 0.0, matte: str = "auto") -> str:
         """Fundalul din spatele persoanei, fără green screen: blur (portret), color (#RRGGBB), asset (poză / clip
         de fundal), none (original). Prima dată calculează masca persoanei, doar pe bucățile de sursă folosite
         (~3x durata lor pe un laptop; refolosită apoi)."""
@@ -249,8 +249,12 @@ class EditOps:
 
         if mode not in ("blur", "color", "asset", "bw", "dim", "studio", "silhouette", "none"):
             raise ValueError("mode: blur, bw, dim, color, asset, studio, silhouette sau none")
-        if matte not in ("subject", "person"):
-            raise ValueError("matte: subject (omul + scaunul / obiectele lui) sau person (doar omul)")
+        if matte not in ("auto", "subject", "person"):
+            raise ValueError("matte: auto, subject (omul + scaunul / obiectele lui) sau person (doar omul)")
+        if matte == "auto":
+            # pe un fundal nou, scaunul și petele pe care le adaugă MODNet rămân ca bucăți din camera veche;
+            # pe blur / bw / dim fundalul e chiar cadrul, deci acolo nu se văd și țin obiectele omului
+            matte = "person" if mode in ("color", "asset", "studio", "silhouette") else "subject"
         if mode == "color":
             value = norm_hex(value or "#101010")
         if mode in ("studio", "silhouette") and value:

@@ -646,6 +646,313 @@
      "scratch"
     ]
    }
+  },
+  {
+   "name": "sonniss-gdc",
+   "license": "Sonniss GDC Game Audio Bundle 2024/2026: royalty-free, fără atribuire; nu se redistribuie fișierele, nu se antrenează AI pe ele",
+   "home": "https://sonniss.com/gameaudiogdc",
+   "quality": 2,
+   "note": "Biblioteci profesionale (Cinematic Sound Design, BluezoneCorp, Federico Soler, InMotionAudio, CB Sounddesign, Rescopic). Din arhivele de 1-3 GB se iau doar sunetele de aici, pe bucăți (HTTP Range). Licența interzice redistribuirea: fiecare instalare le descarcă singură de la Sonniss.",
+   "headers": {
+    "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36",
+    "Referer": "https://gdc.sonniss.com/"
+   },
+   "members": [
+    {
+     "zip": "https://downloads.sonniss.com/Sonniss.com-GDC2024-GameAudioBundle1of9.zip",
+     "path": "BluezoneCorp - Modern Cinematic Impact/Bluezone_BC0294_modern_cinematic_impact_boom_003.wav",
+     "sha256": "1998a1524b2f9f4e36a2f3d523228657c1966c631d49909f89335c43306d42f7",
+     "kind": "bass_drop",
+     "name": "Bluezone_BC0294_modern_cinematic_impact_boom_003"
+    },
+    {
+     "zip": "https://downloads.sonniss.com/Sonniss.com-GDC2026-GameAudioBundle2of5.zip",
+     "path": "Federico Soler - Effective Trailer Booms Vol. 2/EffectiveTrailer_Booms_Vol2_011.wav",
+     "sha256": "f3a4426e9cf9f50a8ebb4a33a095be5522abc48a7e1f9b484fdcee082d9b70d6",
+     "kind": "bass_drop",
+     "name": "EffectiveTrailer_Booms_Vol2_011"
+    },
+    {
+     "zip": "https://downloads.sonniss.com/Sonniss.com-GDC2026-GameAudioBundle2of5.zip",
+     "path": "Federico Soler - Effective Trailer Booms Vol. 2/EffectiveTrailer_Booms_Vol2_075.wav",
+     "sha256": "c25fe59d7b6cec9c8b14d9ccd774ef11ff43d80a48c07624e5d3e33437fd0850",
+     "kind": "bass_drop",
+     "name": "EffectiveTrailer_Booms_Vol2_075"
+    },
+    {
+     "zip": "https://downloads.sonniss.com/Sonniss.com-GDC2026-GameAudioBundle2of5.zip",
+     "path": "Federico Soler - Effective Trailer Booms Vol. 2/EffectiveTrailer_Booms_Vol2_214.wav",
+     "sha256": "a3f83216a2bf57cb802544b361034058c4351803dcff34ce7cfb992e42435bf8",
+     "kind": "bass_drop",
+     "name": "EffectiveTrailer_Booms_Vol2_214"
+    },
+    {
+     "zip": "https://downloads.sonniss.com/Sonniss.com-GDC2026-GameAudioBundle1of5.zip",
+     "path": "344 Audio - Antique Typewriter/COMType_Typewriter Space Key, Typewriter 05_344 Audio_Antiques - Typewriter.wav",
+     "sha256": "501b29a2ce70a582b0f88665242a0903983687d87303dabf828249f6b8209c05",
+     "kind": "click",
+     "name": "COMType_Typewriter Space Key, Typewriter 05_344 Audio_Antiques - Typewriter"
+    },
+    {
+     "zip": "https://downloads.sonniss.com/Sonniss.com-GDC2024-GameAudioBundle6of9.zip",
+     "path": "Rogue Waves - Kawaii UI/UIClick_Operating System UI Cursor_RogueWaves_KawaiiUI.wav",
+     "sha256": "440a747c030ac880a853efe4275cbb5c6d5eddbc3f1780272f63dfbf2fd2f431",
+     "kind": "click",
+     "name": "UIClick_Operating System UI Cursor_RogueWaves_KawaiiUI"
+    },
+    {
+     "zip": "https://downloads.sonniss.com/Sonniss.com-GDC2024-GameAudioBundle6of9.zip",
+     "path": "Rescopic Sound - User Interaction/UIClick_Select Middle 29_RSCPC_USIN.wav",
+     "sha256": "40055242f6e9f971586d55bf47e3901f4f32fe9bf42a5e25292ba310b186fb27",
+     "kind": "click",
+     "name": "UIClick_Select Middle 29_RSCPC_USIN"
+    },
+    {
+     "zip": "https://downloads.sonniss.com/Sonniss.com-GDC2026-GameAudioBundle2of5.zip",
+     "path": "Epic Stock Media - Board Game - Sound Set Kit for Tabletop and Digital Games/UIClick_UI Button Analog Vintage Double Click Neutral Dry Press 11_ESM_BG.wav",
+     "sha256": "e7029246db8489ceb4be234e5b861926a441e0bce4cb341e51e90ad2421baccb",
+     "kind": "click",
+     "name": "UIClick_UI Button Analog Vintage Double Click Neutral Dry Press 11_ESM_BG"
+    },
+    {
+     "zip": "https://downloads.sonniss.com/Sonniss.com-GDC2024-GameAudioBundle1of9.zip",
+     "path": "CB Sounddesign - Activation 2/UIClick_UI Click 33_CB Sounddesign_ACTIVATION2.wav",
+     "sha256": "bace77fae92c4d8b17b9932392a74638878bbad6b0c5d8e964f1cb30e8a9f5f5",
+     "kind": "click",
+     "name": "UIClick_UI Click 33_CB Sounddesign_ACTIVATION2"
+    },
+    {
+     "zip": "https://downloads.sonniss.com/Sonniss.com-GDC2024-GameAudioBundle1of9.zip",
+     "path": "Doex Studio - Qantum UI/UI_Select_Plastic_05.wav",
+     "sha256": "f24661fb9ff197f20433fb9a77853f58115ecc10e2fac7473bf61441e02c7dee",
+     "kind": "click",
+     "name": "UI_Select_Plastic_05"
+    },
+    {
+     "zip": "https://downloads.sonniss.com/Sonniss.com-GDC2026-GameAudioBundle2of5.zip",
+     "path": "Cinematic Sound Design - User Interface/Interface Plucks Happy.wav",
+     "sha256": "a6866b6e04580d6f4007c59514a5530c7699f785beb27b2eda6a2b4579478ded",
+     "kind": "ding",
+     "name": "Interface Plucks Happy"
+    },
+    {
+     "zip": "https://downloads.sonniss.com/Sonniss.com-GDC2024-GameAudioBundle6of9.zip",
+     "path": "Rescopic Sound - User Interaction/UIAlert_Confirm Middle 12_RSCPC_USIN.wav",
+     "sha256": "a82bca6a904da298d77c93553ba207437e94742e71457b6ec270caafb09839cc",
+     "kind": "ding",
+     "name": "UIAlert_Confirm Middle 12_RSCPC_USIN"
+    },
+    {
+     "zip": "https://downloads.sonniss.com/Sonniss.com-GDC2026-GameAudioBundle2of5.zip",
+     "path": "Cinematic Sound Design - UI Interaction Elements/Deny Muted.wav",
+     "sha256": "619233bd4af5cc3d329a0e69e50836923175d986f8a4742c1f36f9bd5f174e5f",
+     "kind": "error",
+     "name": "Deny Muted"
+    },
+    {
+     "zip": "https://downloads.sonniss.com/Sonniss.com-GDC2026-GameAudioBundle2of5.zip",
+     "path": "Cinematic Sound Design - System & UI Feedback Elements/Interface Deny Low Fat Dark.wav",
+     "sha256": "b63554a4791b9d7c034e2e49e2383971870394d4a70d9e3c2bc6f99fb2fcc101",
+     "kind": "error",
+     "name": "Interface Deny Low Fat Dark"
+    },
+    {
+     "zip": "https://downloads.sonniss.com/Sonniss.com-GDC2024-GameAudioBundle1of9.zip",
+     "path": "BluezoneCorp - Futuristic User Interface/Bluezone_BC0303_futuristic_user_interface_data_glitch_003.wav",
+     "sha256": "546579efbecc9ef231f9a916fdca60891edb2c0dfa694f5baa4e5d74ee876c12",
+     "kind": "glitch",
+     "name": "Bluezone_BC0303_futuristic_user_interface_data_glitch_003"
+    },
+    {
+     "zip": "https://downloads.sonniss.com/Sonniss.com-GDC2026-GameAudioBundle5of5.zip",
+     "path": "The Noisery - Rich Glitch/UIGlitch_Designed_Glitch_Corrupted_Data Error_The Noisery_Rich Glitch_06.wav",
+     "sha256": "b0a01a493bc68e917b51f4eda19dab4de64734f95be8ec27780a30c700dd6a30",
+     "kind": "glitch",
+     "name": "UIGlitch_Designed_Glitch_Corrupted_Data Error_The Noisery_Rich Glitch_06"
+    },
+    {
+     "zip": "https://downloads.sonniss.com/Sonniss.com-GDC2024-GameAudioBundle1of9.zip",
+     "path": "BluezoneCorp - Modern Cinematic Impact/Bluezone_BC0294_modern_cinematic_impact_022.wav",
+     "sha256": "9b010b24fa6ae451a0d101212bd76a569e6973c63e437583ce595d31303b086a",
+     "kind": "impact",
+     "name": "Bluezone_BC0294_modern_cinematic_impact_022"
+    },
+    {
+     "zip": "https://downloads.sonniss.com/Sonniss.com-GDC2024-GameAudioBundle1of9.zip",
+     "path": "BluezoneCorp - Modern Cinematic Impact/Bluezone_BC0294_modern_cinematic_impact_percussion_009.wav",
+     "sha256": "74e1239b6f2a586712b63e5f09c02d7e0ec2940c3ac9eed4fd10938246fbf473",
+     "kind": "impact",
+     "name": "Bluezone_BC0294_modern_cinematic_impact_percussion_009"
+    },
+    {
+     "zip": "https://downloads.sonniss.com/Sonniss.com-GDC2024-GameAudioBundle2of9.zip",
+     "path": "Mechanical Wave - Cinematic Feel/DSGNBoom_Cinematic Hit_MWSFX_CF 05.wav",
+     "sha256": "8b9cc9fb9395410ba26235419589394af111727247d3963df59cc57942c210b0",
+     "kind": "impact",
+     "name": "DSGNBoom_Cinematic Hit_MWSFX_CF 05"
+    },
+    {
+     "zip": "https://downloads.sonniss.com/Sonniss.com-GDC2026-GameAudioBundle2of5.zip",
+     "path": "Cinematic Sound Design - Colossal Impacts/Impact Cut Sweep.wav",
+     "sha256": "e6b918055aa5ed53917ad217ed9077b0bfff5b0c7bcf97d07ba48be492b61b21",
+     "kind": "impact",
+     "name": "Impact Cut Sweep"
+    },
+    {
+     "zip": "https://downloads.sonniss.com/Sonniss.com-GDC2024-GameAudioBundle2of9.zip",
+     "path": "Mechanical Wave - Cardboard and Paper/OBJPack_Big Cardboard Box Impact_ 02_MWSFX_CDAP.wav",
+     "sha256": "e945950071aea49927b753b45b90e1c7b08ffbd063352dbeb2b922cdbc95c683",
+     "kind": "impact",
+     "name": "OBJPack_Big Cardboard Box Impact_ 02_MWSFX_CDAP"
+    },
+    {
+     "zip": "https://downloads.sonniss.com/Sonniss.com-GDC2026-GameAudioBundle2of5.zip",
+     "path": "Cinematic Sound Design - Interface & Infographics/Interface Accept Glassy Snap.wav",
+     "sha256": "7c4337c429b72efa3731e2fb970f32e87ca39a6dd62adce1a6779f9e809a3444",
+     "kind": "pop",
+     "name": "Interface Accept Glassy Snap"
+    },
+    {
+     "zip": "https://downloads.sonniss.com/Sonniss.com-GDC2026-GameAudioBundle2of5.zip",
+     "path": "Cinematic Sound Design - Interface & Infographics/Interface Percussion Snap.wav",
+     "sha256": "cd45df5914d9b430f94699dd20c7d290220680eb7cb5b55d64ed20ff18f6c7ba",
+     "kind": "pop",
+     "name": "Interface Percussion Snap"
+    },
+    {
+     "zip": "https://downloads.sonniss.com/Sonniss.com-GDC2026-GameAudioBundle2of5.zip",
+     "path": "Cinematic Sound Design - Interface & Infographics/Interface Pop High Short.wav",
+     "sha256": "8ac9cb88514baf7b59031e1eacf9a1866daa2470f6b72fefdb75df2871032546",
+     "kind": "pop",
+     "name": "Interface Pop High Short"
+    },
+    {
+     "zip": "https://downloads.sonniss.com/Sonniss.com-GDC2024-GameAudioBundle6of9.zip",
+     "path": "Rogue Waves - Kawaii UI/OBJCont_Coffee Tin Lid Open 3_RogueWaves_KawaiiUI.wav",
+     "sha256": "271008072a0ad51315b237e529642ebe4d52c432367fd3e46db2deb790b3d75f",
+     "kind": "pop",
+     "name": "OBJCont_Coffee Tin Lid Open 3_RogueWaves_KawaiiUI"
+    },
+    {
+     "zip": "https://downloads.sonniss.com/Sonniss.com-GDC2024-GameAudioBundle6of9.zip",
+     "path": "Rogue Waves - Kawaii UI/TOONPop_Syringe Pop 4_RogueWaves_KawaiiUI.wav",
+     "sha256": "7aa030880fb21295b74bd1440dbcf48423aa37e4ab47cc8438a3af90bb3b3a15",
+     "kind": "pop",
+     "name": "TOONPop_Syringe Pop 4_RogueWaves_KawaiiUI"
+    },
+    {
+     "zip": "https://downloads.sonniss.com/Sonniss.com-GDC2024-GameAudioBundle6of9.zip",
+     "path": "Rogue Waves - Kawaii UI/UIClick_Hand Pop UI Diminished 1_RogueWaves_KawaiiUI.wav",
+     "sha256": "7826d62841885ce859937c177dcc02db0efcb85a7eb80817d0c65b9ae668a243",
+     "kind": "pop",
+     "name": "UIClick_Hand Pop UI Diminished 1_RogueWaves_KawaiiUI"
+    },
+    {
+     "zip": "https://downloads.sonniss.com/Sonniss.com-GDC2024-GameAudioBundle1of9.zip",
+     "path": "CB Sounddesign - Activation 2/UIMisc_Feedback 36 up_CB Sounddesign_ACTIVATION2.wav",
+     "sha256": "5a15b25385514d3416288a13a9b05e84eea3da5b7b04003ea472ce9241352db4",
+     "kind": "pop",
+     "name": "UIMisc_Feedback 36 up_CB Sounddesign_ACTIVATION2"
+    },
+    {
+     "zip": "https://downloads.sonniss.com/Sonniss.com-GDC2024-GameAudioBundle2of9.zip",
+     "path": "Orbital Emitter - Cinematic Transitions for Editors Volume 2/112,StringsSectionRiser.wav",
+     "sha256": "133ca7ba511672d6d3be1eb447a9de575d8c3486ff940e711ce13ca5351eee60",
+     "kind": "riser",
+     "name": "112,StringsSectionRiser"
+    },
+    {
+     "zip": "https://downloads.sonniss.com/Sonniss.com-GDC2026-GameAudioBundle2of5.zip",
+     "path": "Cinematic Sound Design - Paper Foley/A4 Printing Paper Rattle Page Turn Tail.wav",
+     "sha256": "53d11746d55b55a2629ad7148828ed899b12b58aeb4a5957826b3106c9894425",
+     "kind": "swipe",
+     "name": "A4 Printing Paper Rattle Page Turn Tail"
+    },
+    {
+     "zip": "https://downloads.sonniss.com/Sonniss.com-GDC2026-GameAudioBundle2of5.zip",
+     "path": "Cinematic Sound Design - Paper Foley/Encyclopedia Glossy Page Turn Muted.wav",
+     "sha256": "0746668350526caa62127530fa43dead246ab423a0996f4cc87774d1fed3f61d",
+     "kind": "swipe",
+     "name": "Encyclopedia Glossy Page Turn Muted"
+    },
+    {
+     "zip": "https://downloads.sonniss.com/Sonniss.com-GDC2026-GameAudioBundle3of5.zip",
+     "path": "InMotionAudio - Foley T-Shirt/FOLYClth_SinglePats04_InMotionAudio_FoleyT-Shirt.wav",
+     "sha256": "f723badf49fb5d2902efb259008c23cb2edc96b6ce59bf20448827f51a44e4ea",
+     "kind": "swipe",
+     "name": "FOLYClth_SinglePats04_InMotionAudio_FoleyT-Shirt"
+    },
+    {
+     "zip": "https://downloads.sonniss.com/Sonniss.com-GDC2026-GameAudioBundle3of5.zip",
+     "path": "InMotionAudio - Scratch Card/OBJMisc_ScratchCard_SurfaceWipe_04_InMotionAudio_ScratchCard.wav",
+     "sha256": "1623b2b873e5334cae049ad79cab4c63298166f85050ee1da6595e3a7f46de3d",
+     "kind": "swipe",
+     "name": "OBJMisc_ScratchCard_SurfaceWipe_04_InMotionAudio_ScratchCard"
+    },
+    {
+     "zip": "https://downloads.sonniss.com/Sonniss.com-GDC2026-GameAudioBundle2of5.zip",
+     "path": "Epic Stock Media - Board Game - Sound Set Kit for Tabletop and Digital Games/PAPRHndl_Game Play Cards Dry Show Flip Toss Disgard Near 12_ESM_BG.wav",
+     "sha256": "8892c2dd4eb34e8e108655e292dd26da9986d2603cf59c7a3a0379dcf4cb1bf2",
+     "kind": "swipe",
+     "name": "PAPRHndl_Game Play Cards Dry Show Flip Toss Disgard Near 12_ESM_BG"
+    },
+    {
+     "zip": "https://downloads.sonniss.com/Sonniss.com-GDC2024-GameAudioBundle1of9.zip",
+     "path": "CB Sounddesign - Activation 2/UIMvmt_UI Zooms 103_CB Soudndesign_ACTIVATION2.wav",
+     "sha256": "db7c4785eff66f72c19a369c7ba60ac34f65b54934c4cec95202cfb3a4f8f851",
+     "kind": "swipe",
+     "name": "UIMvmt_UI Zooms 103_CB Soudndesign_ACTIVATION2"
+    },
+    {
+     "zip": "https://downloads.sonniss.com/Sonniss.com-GDC2024-GameAudioBundle6of9.zip",
+     "path": "Rescopic Sound - User Interaction/UIMvmt_Window Open Thin 05_RSCPC_USIN.wav",
+     "sha256": "96656cc15943723d77daad1f1f586c3193754a7c225bc0f5fccde02699783033",
+     "kind": "swipe",
+     "name": "UIMvmt_Window Open Thin 05_RSCPC_USIN"
+    },
+    {
+     "zip": "https://downloads.sonniss.com/Sonniss.com-GDC2026-GameAudioBundle3of5.zip",
+     "path": "InMotionAudio - Foley T-Shirt/FOLYClth_ClothMovement24_InMotionAudio_FoleyT-Shirt.wav",
+     "sha256": "6f25057d539906f4f589ea8c9d98081bc6896737d2a5c9486d8c9cce587f7f96",
+     "kind": "whoosh",
+     "name": "FOLYClth_ClothMovement24_InMotionAudio_FoleyT-Shirt"
+    },
+    {
+     "zip": "https://downloads.sonniss.com/Sonniss.com-GDC2026-GameAudioBundle3of5.zip",
+     "path": "InMotionAudio - Foley T-Shirt/FOLYClth_ClothMovement29_InMotionAudio_FoleyT-Shirt.wav",
+     "sha256": "1846b563bf07a534a580dab0848d6c6d59b8f3d697bac328ad7d04e9dc6cdb30",
+     "kind": "whoosh",
+     "name": "FOLYClth_ClothMovement29_InMotionAudio_FoleyT-Shirt"
+    },
+    {
+     "zip": "https://downloads.sonniss.com/Sonniss.com-GDC2024-GameAudioBundle1of9.zip",
+     "path": "Chupapsound - Essential Scifi/WHOOSH PASS SF LOW.wav",
+     "sha256": "49dcf1e522a0f8f5061822af2ee715940cfac53ecf233e4e568b2a501180eaff",
+     "kind": "whoosh",
+     "name": "WHOOSH PASS SF LOW"
+    },
+    {
+     "zip": "https://downloads.sonniss.com/Sonniss.com-GDC2024-GameAudioBundle6of9.zip",
+     "path": "Rescopic Sound - Distinct Whooshes/WHSH_Airy-Whoosh Wind Gust 11_RSCPC_DW.wav",
+     "sha256": "f9962cafc521ee7a7c745eb2ca9175a66f2db08384381eac2f84aa4218b20298",
+     "kind": "whoosh",
+     "name": "WHSH_Airy-Whoosh Wind Gust 11_RSCPC_DW"
+    },
+    {
+     "zip": "https://downloads.sonniss.com/Sonniss.com-GDC2026-GameAudioBundle1of5.zip",
+     "path": "344 Audio - Elemental Palette Designed Vol. 1/WINDDsgn_Wind, Rush, Whoosh, Long x5 01_344 Audio_Elemental Palette Designed Vol 1.wav",
+     "sha256": "81bc00b7592a0bc7cf34023cead68586e5a924743c294477820418590d4b1d6d",
+     "kind": "whoosh",
+     "name": "WINDDsgn_Wind, Rush, Whoosh, Long x5 01_344 Audio_Elemental Palette Designed Vol 1"
+    },
+    {
+     "zip": "https://downloads.sonniss.com/Sonniss.com-GDC2026-GameAudioBundle2of5.zip",
+     "path": "Cinematic Sound Design - Ultra Transitions & Impacts/Woosh Sweep Slide Infographics Basic.wav",
+     "sha256": "c4e52e70037d52909874ad89d07720c72a24923a54bacb8892f742f2f5660fb5",
+     "kind": "whoosh",
+     "name": "Woosh Sweep Slide Infographics Basic"
+    }
+   ]
   }
  ]
 }

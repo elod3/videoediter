@@ -12,7 +12,25 @@ Parametrii exacți ai blocurilor sunt în `motion_blocks`: verifică-i acolo; da
 raport, nu inventa parametri. Fiecare bloc știe singur unde e fața și cât de luminos e cadrul de sub el: textul se
 face închis pe fundal deschis, iar cuvintele și cardurile ocolesc fața.
 
-## 0. Înainte să pui orice
+## 0. Hook-ul și limbajul vizual (aici se pierd cei mai mulți oameni)
+**Hook-ul:** în prima secundă se vede și se aude ideea, nu contextul și nici cine vorbește.
+- Prima frază nu e „În momentul de față…”, „Salut, sunt…”, „Astăzi vreau să…”. Dacă vorbitorul începe așa, cauți
+  fraza cu cifra, promisiunea sau contradicția (`reel_check` ți-o propune) și o pui în față: `hook_teaser(start,
+  end)` sau tai începutul. La Alin: „…reduce consumul de energie al unei case cu 90%”, nu „pe piață sunt mai multe
+  standarde”.
+- Primul text mare intră la 0,0-0,3 s, pe cuvântul-lovitură al frazei din hook.
+- **Banda cu numele (lower third) nu stă niciodată în hook.** O pui după hook (4-8 s), când omul a decis să rămână.
+- `hook_variants` face 2-3 începuturi diferite pentru Trial Reels.
+
+**Un singur limbaj vizual pe clip.** Ce face un montaj să pară „făcut de AI” e catalogul: fiecare lovitură în alt
+stil (titlu 3D, apoi cupru extrudat, apoi stivă, apoi contor cu bară, apoi particule). Un editor bun alege:
+- **un** stil de cuvânt mare (de ex. doar `ae_title_3d` SAU doar `stack_title`), repetat la fiecare lovitură;
+- **un** stil de frază (`ae_kinetic` SAU `kinetic` SAU `headline`);
+- cel mult un bloc special (cifra, un card), și cel mult un efect de atmosferă pe tot clipul;
+- aceleași 2 fonturi și aceeași culoare de accent de la cap la coadă.
+Ritmul vine din ce spune omul și din tăieturi, nu din câte efecte diferite încap. `reel_check` numără stilurile.
+
+## 0b. Înainte să pui orice
 1. `reel_plan` (după tăieturi): îți dă 3-6 cuvinte-lovitură din transcript, la ~2 s una de alta, cu blocul propus
    pentru fiecare, gata de dat la `motion_add`. E scheletul: citește `transcript_get` și schimbă ce nu e ideea
    frazei (rezultat, cifră, „stop”, „nimeni”, numele ofertei). Restul textului nu primește grafică.
@@ -198,6 +216,10 @@ pagina de calendar se rupe), nu la începutul blocului. Rulează-l după ce bloc
 - Regula: **un sunet = o mișcare**. Dacă `sfx_auto` pune sunete peste lucruri mici, scoate-le (`sfx_remove`).
 - Muzică: duck pe voce. Sfx-urile stau sub voce (vezi dB din tabel). Tăcerea > 1,5 s în reel = pare înghețat.
 - Fără același sunet de 3 ori consecutiv (variantele vin din bibliotecă, dar alternează tipul).
+- Biblioteca: `vedit-sfx fetch` instalează sunetele Sonniss GDC (biblioteci profesionale: fâșâit de haină, pagină
+  întoarsă, interfață, lovituri cinematice, booms de trailer) și le preferă celor CC0 de joc. Toate au aceeași tărie,
+  deci dB-urile din tabel se aplică la fel pe orice variantă. Pe un vorbitor calm, `whoosh`/`swipe` organice (haină,
+  hârtie) bat sunetele sintetice; `bass_drop` doar o dată, la hook sau la payoff.
 
 ## 6. Slop tells în editare video (dacă faci oricare, refaci)
 0. **Subtitrări care nu respiră:** pe un reel cu blocuri, `captions_look(look="registers")` (cuvântul din
