@@ -215,6 +215,17 @@ capitole care se descifrează, card 3D cu poză, cursor care apasă pe CTA.
 | Ochii agentului (`frames_look`, `media_analyze`, `timeline_view`) | se uită la cadre, analizează clipul și citește montajul ca text |
 | Mai mulți pași deodată (`batch`) | până la 30 de operații într-un singur apel al agentului (ex. curățare → format → subtitrări → muzică): editul iese mai repede, fiecare pas rămâne un pas de undo și trece prin aceleași verificări de securitate |
 
+## 13b. Agenția: clienți, revizii, filmare, drepturi, cifre
+
+| Funcție | Ce face |
+|---|---|
+| Clientul proiectului (`client_link`) | leagă proiectul de un client al agenției; de aici se știe al cui e sistemul, reviziile și cifrele |
+| Sistemul clientului (`client_system`) | ce repetăm la fiecare clip ca să fie recunoscut: stilul, paleta, subtitrările, kitul de brand, sunetul, thumbnailul, hook-urile care au mers, regulile lui, tipul conturilor, rundele incluse. `save` îl ia din proiect, `apply` îl pune pe un proiect nou (skill `client-system`) |
+| Revizii (`review_notes`, `review_status`) | notițele clientului cu timp („0:12 scoate pauza”, „0:20-0:24 …”) → clipul, ce se aude și ce e pe ecran în fiecare punct; numără rundele și spune când se trece peste cele incluse (skill `client-review`) |
+| Filmarea brută (`footage_check`) | rezoluție, fps, HDR, sunet (clipping, zgomot, ecou), lumina pe față (arsă, întunecată, fereastra în spate), încadrare, fiecare cu ce îi spui clientului să schimbe (skill `shoot-guide`) |
+| Cifrele de după postare (`perf_record`, `perf_report`) | metricile postării (Instagram, Facebook, TikTok, YouTube) în jurnalul clientului, cu montajul alături; raportul compară fiecare postare cu mediana clientului (skill `performance-loop`) |
+| Drepturi și originalitate (în `reel_check`) | P0: muzică fără licență comercială pe un cont business; P1: clip făcut mai ales din material din afară, fără voce sau text propriu; P1: intro de brand înaintea hook-ului pe reels (skill-urile `music-rights`, `originality`) |
+
 ## 14. Siguranță
 
 - **Lacăt pe proiect:** agentul unui client nu poate atinge proiectul altui client.
@@ -224,6 +235,7 @@ capitole care se descifrează, card 3D cu poză, cursor care apasă pe CTA.
 - **Conținut extern:** transcriptul, numele de fișiere și metadatele sunt marcate ca date, cu detecție de „prompt injection”.
 - **Timeline-uri din API:** nu pot seta căi de fișiere și nu pot strecura filtre ffmpeg (culorile se validează strict).
 - **Claude Code** rulează fără Bash, scriere de fișiere sau web.
+- **Datele clienților** (sistemul, cifrele, legătura proiect → client) se schimbă doar din sesiunea agenției, nu dintr-un job; notițele clientului ajung la agent ca date.
 
 ---
 

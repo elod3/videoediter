@@ -52,6 +52,7 @@ class ProjectState(BaseModel):
     future: list[Timeline] = []  # pașii anulați, pentru redo; o editare nouă îi șterge
     roles: dict[str, str] = {}  # asset -> "reference" (clip de referință: stil, culoare; nu intră în montaj)
     meta: dict[str, dict] = {}  # asset -> proveniență (stock / generat): sursă, autor, prompt, provider
+    client: str | None = None  # clientul agenției (vedit/clients.py): sistemul lui, reviziile, cifrele
 
 
 class Project(EditOps):
@@ -628,6 +629,14 @@ class Project(EditOps):
         srcs = [a for a in self._video_sources(aid) if self.s.roles.get(a) != "broll" or aid != "all"]
         if not srcs:
             raise ValueError("nicio sursă video")
+        # lumina întunecată voită (fața bine luminată pe un cadru închis, ca la Iman / în film) e o alegere, nu o
+        # greșeală: n-o tragem spre gri mediu și nu-i scoatem culoarea luminilor din decor (skill color-theory)
+        kept = [a for a in srcs if self._low_key(a)]
+        srcs = [a for a in srcs if a not in kept]
+        note = "".join(f"\n{a}: lumină low-key intenționată (fața luminată, decorul închis): păstrată; verifică pielea "
+                       f"cu color_check, iar dacă vrei totuși alt look, color_grade" for a in kept)
+        if not srcs:
+            return "corecție automată: nimic de corectat" + note
         stats = {a: ColorStats(**self._color_stats(a)) for a in srcs}
         med = lambda xs: stt.median(xs)  # noqa: E731
         L = min(max(med([s.mean[0] for s in stats.values()]), 46.0), 60.0)
@@ -642,7 +651,7 @@ class Project(EditOps):
                              target=target)
             done.append(f"{a}: {stats[a].summary()}")
         return (f"corecție automată ({strength:.0%}) spre: luminozitate {L:.0f}, contrast {Ls:.0f}, neutru"
-                f"{' cald' if warmth > 0 else ' rece' if warmth < 0 else ''}\nînainte:\n" + "\n".join(done))
+                f"{' cald' if warmth > 0 else ' rece' if warmth < 0 else ''}\nînainte:\n" + "\n".join(done) + note)
 
     def _bake_grade(self, aid: str, reference: str | None, strength: float, adjust: dict, preset: str | None,
                     target=None) -> str:

@@ -692,6 +692,8 @@ GUIDES = {  # motion_guide: skill-urile de motion, pentru orice agent (și cei f
     "design": "motion-design/SKILL.md", "graphics": "motion-graphics/SKILL.md",
     "color": "color-theory/SKILL.md", "sound": "sound-theory/SKILL.md",
     "thumbs": "color-theory/references/thumbnails-masurat.md",
+    "client": "client-system/SKILL.md", "review": "client-review/SKILL.md", "shoot": "shoot-guide/SKILL.md",
+    "music": "music-rights/SKILL.md", "perf": "performance-loop/SKILL.md", "original": "originality/SKILL.md",
 }
 
 
@@ -1314,6 +1316,80 @@ def reel_check(project: str, path: str = "") -> str:
     if path:
         path = guard.check_path(path, home() / project)
     return Project(project).reel_check(path or None)
+
+
+# ---------------- clienții agenției (vedit/clients.py) ----------------
+def _no_lock(what: str) -> None:
+    """Datele unui client (sistemul lui, cifrele) le schimbă doar agenția, nu un job din site: un job atinge
+    doar proiectul lui, iar legătura proiect → client nu se schimbă din job."""
+    if guard.project_lock():
+        raise guard.GuardError(f"{what} nu e permis într-un job (lacăt pe proiect); se face din sesiunea agenției")
+
+
+@tool
+def client_link(project: str, client: str) -> str:
+    """Leagă proiectul de un client al agenției (id: litere mici, cifre, -, ex. 'alin-ionescu'). De aici
+    client_system, review_notes, perf_record și reel_check (muzica față de tipul conturilor) știu al cui e."""
+    _no_lock("client_link")
+    return Project(project).client_link(client)
+
+
+@tool
+def client_system(project: str, action: str = "show", fields: str = "{}") -> str:
+    """Sistemul clientului: ce repetăm în fiecare clip ca să fie recunoscut (skill client-system).
+    show = îl arată; apply = îl pune pe proiect (stil, paletă, subtitrări, kit de brand) la începutul oricărui
+    clip nou; save = îl ia din proiectul curent + fields JSON: accounts {"instagram":"business",...},
+    sound, thumbs, hooks [..], rules [..], rounds (runde de revizie incluse)."""
+    if action == "save":
+        _no_lock("client_system save")
+    f = json.loads(fields or "{}")
+    if not isinstance(f, dict):
+        raise ValueError("fields: obiect JSON")
+    return Project(project).client_system(action, f)
+
+
+@tool
+def review_notes(project: str, notes: str, new_round: bool = True) -> str:
+    """Notițele clientului, una pe rând, cu timpul din versiunea pe care a văzut-o: „0:12 scoate pauza”,
+    „0:20-0:24 textul e prea mic”, „mai multă muzică” (generală). Întoarce, pentru fiecare, clipul, ce se aude
+    și ce e pe ecran acolo, ca să le aplici exact; new_round=True le numără ca rundă de revizie (skill client-review)."""
+    return guard.untrusted(Project(project).review_notes(notes, new_round), "notițele clientului")
+
+
+@tool
+def review_status(project: str) -> str:
+    """Rundele de revizie ale proiectului: câte, din câte incluse, la ce render."""
+    return Project(project).review_status()
+
+
+@tool
+def perf_record(project: str, platform: str, metrics: str, url: str = "", date: str = "") -> str:
+    """Cifrele unei postări (după 48-72 h) în jurnalul clientului, împreună cu montajul (durată, ritm, hook,
+    stil, muzică). platform: instagram / facebook / tiktok / youtube; metrics JSON, ex. Instagram
+    {"views": 12000, "reach": 9000, "shares": 140, "saved": 80, "ig_reels_avg_watch_time": 9800,
+    "reels_skip_rate": 41} (watch time în ms, ca în API). Skill performance-loop."""
+    _no_lock("perf_record")
+    m = json.loads(metrics or "{}")
+    if not isinstance(m, dict):
+        raise ValueError("metrics: obiect JSON")
+    return Project(project).perf_record(platform, m, url, date)
+
+
+@tool
+def perf_report(project: str) -> str:
+    """Postările clientului proiectului, comparate cu mediana lui (trimiteri, cât se vede, skip în primele 3 s),
+    cu ce aveau în montaj. Din ele ies hook-urile și ritmul care merg pentru clientul ăsta."""
+    return Project(project).perf_report()
+
+
+@tool
+def footage_check(project: str, asset: str, samples: int = 5) -> str:
+    """Filmarea brută a clientului, ca la un director de imagine (skill shoot-guide): rezoluție, fps, HDR, sunet
+    (clipping, zgomot, ecou), lumina pe față (arsă, întunecată, fereastra în spate), încadrarea. Fiecare problemă
+    vine cu ce îi spui clientului să schimbe data viitoare. Rulează-l pe fiecare filmare nouă de la un client."""
+    if not 1 <= samples <= 20:
+        raise ValueError("samples: 1-20")
+    return Project(project).footage_check(asset, samples)
 
 
 # ---------------- mai mulți pași deodată ----------------

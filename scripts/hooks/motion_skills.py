@@ -10,6 +10,20 @@ WORDS = (r"motion|anima|grafic|titlu|kinetic|tipografi|effectcraft|after effects
          r"tranzi|easing|curb|keyframe")
 COLOR = r"culo|color|contrast|grading|grade|\blut\b|piel|thumbnail|tumbnail|copert|cover|palet|satura|lumin"
 SOUND = r"sunet|sound|sfx|whoosh|muzic|music|audio|mix|voce|volum|bass|impact"
+# agenția: clientul, reviziile, filmarea, drepturile, cifrele, originalitatea
+AGENCY = (
+    (r"client|brand|sistem|ca data trecut|recunoasc", "client-system (ce repetăm la fiecare clip al clientului; "
+     "client_link + client_system apply)"),
+    (r"revizi|feedback|notițe|notite|modific|\d:\d\d|v2\b|aprob", "client-review (rundele, notițele cu timp; "
+     "review_notes)"),
+    (r"filma|filmez|filmat|footage|lavalier|microfon|ecou|întuneca|intuneca|ars[ăa]?\b|fereastr", "shoot-guide "
+     "(footage_check + pagina de filmare pentru client)"),
+    (r"licen|copyright|drepturi|spotify|piesa|melodi|trend", "music-rights (ce muzică e voie pe cont business)"),
+    (r"cifre|views|vizualiz|insights|analytics|statistic|retenți|retenti|a mers|n-a mers|raport", "performance-loop "
+     "(perf_record / perf_report)"),
+    (r"repost|viral al|descărca|descarca|stock|reacți|reacti|compila|original", "originality (ce e transformare "
+     "reală)"),
+)
 
 
 def main() -> None:
@@ -25,6 +39,7 @@ def main() -> None:
     if re.search(SOUND, low):
         extra.append("sound-theory (straturile lui Murch, mascarea, sincronizarea, telefonul, loudness; verificare: "
                      "mix_check după sfx_auto)")
+    extra += [skill for pat, skill in AGENCY if re.search(pat, low)]
     if not re.search(WORDS, low):
         if extra:
             ctx = "vedit: înainte să lucrezi, citește skill-urile proiectului (Skill tool): " + "; ".join(extra) + "."

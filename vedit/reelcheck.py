@@ -48,15 +48,70 @@ def _reel(tl: Timeline) -> bool:
     return tl.height > tl.width and tl.duration <= 95
 
 
-def check(tl: Timeline) -> list[Issue]:
-    """Regulile care se văd din structura montajului (fără să randăm)."""
+EXTERNAL = {"pexels", "generated", "download", "stock"}   # material care nu e al clientului (originalitate)
+
+
+def _rights(tl: Timeline, sources: dict, accounts: dict | None) -> list[Issue]:
+    """Muzica față de tipul conturilor (skill music-rights): un cont business are voie doar cu licență comercială
+    (Meta Sound Collection, TikTok Commercial Music Library sau o licență de sincronizare cumpărată)."""
+    from .clients import COMMERCIAL_OK
+
+    if not tl.music:
+        return []
+    info = sources.get(tl.music.asset, {})
+    lic = (info.get("license") or "").lower()
+    business = sorted(p for p, t in (accounts or {}).items() if t == "business")
+    title = info.get("title") or tl.music.asset
+    if business and not lic:
+        return [Issue("P0", -1, f"muzica „{title}” fără licență cunoscută, pe conturi business ({', '.join(business)})",
+                      "music_find (CC BY, intră cu credit) sau vedit-music import --license; altfel scoate muzica")]
+    if business and not any(k in lic for k in COMMERCIAL_OK):
+        return [Issue("P0", -1, f"licența muzicii („{lic}”) nu acoperă uz comercial pe {', '.join(business)}",
+                      "piesă cu licență comercială sau muzica adăugată din aplicație, din biblioteca comercială")]
+    if not lic:
+        return [Issue("P1", -1, f"muzica „{title}” fără licență cunoscută",
+                      "pe un cont business e interzis; pe creator poate fi mutată / revendicată: client_link + conturile")]
+    return []
+
+
+def _originality(tl: Timeline, sources: dict) -> list[Issue]:
+    """Material luat de altundeva fără aport propriu = „neoriginal” pe Instagram (30 apr 2026: contul iese din
+    recomandări) și „inauthentic content” pe YouTube. Bordura, watermarkul sau subtitrările nu îl fac original."""
+    dur = tl.duration
+    if dur <= 0:
+        return []
+    ext = sum(c.duration for c in tl.clips if sources.get(c.asset, {}).get("source") in EXTERNAL)
+    ext += sum(b.end - b.start for b in tl.broll if sources.get(b.asset, {}).get("source") in EXTERNAL)
+    share = min(ext / dur, 1.0)
+    if share < 0.6:
+        return []
+    own_voice = tl.narration is not None or any(
+        sources.get(c.asset, {}).get("source") not in EXTERNAL and c.volume_db > -90 for c in tl.clips)
+    own_text = bool(tl.motion or tl.graphics or tl.texts)
+    if own_voice or own_text:
+        return []
+    return [Issue("P1", -1, f"{share:.0%} din clip e material din afară, fără voce sau text propriu",
+                  "adaugă o idee: voce, text care explică ce nu se vede, grafică cu informație nouă")]
+
+
+def check(tl: Timeline, sources: dict | None = None, accounts: dict | None = None) -> list[Issue]:
+    """Regulile care se văd din structura montajului (fără să randăm). sources = proveniența asset-urilor
+    (Project._sources), accounts = tipul conturilor clientului (vedit/clients.py)."""
     from .motion import hits
 
     out: list[Issue] = []
+    if sources is not None:
+        out += _rights(tl, sources, accounts) + _originality(tl, sources)
     dur = tl.duration
     reel = _reel(tl)
     starts = tl.starts()
     cuts = starts[1:]
+
+    # 0. intro de brand înaintea ideii: cei mai mulți pleacă în primele secunde (Instagram măsoară cine sare în
+    #    primele 3 s, YouTube Shorts „viewed vs swiped”); logo-ul stă mic în colț sau în outro
+    if reel and tl.brand.intro:
+        out.append(Issue("P1", 0.0, f"intro de brand ({tl.brand.intro_dur:.1f} s) înaintea hook-ului",
+                         "scoate intro-ul pe reels: brand_intro_outro(intro=''); logo mic sau outro"))
 
     # 1. doar subtitrări: zero grafică pe un reel
     if reel and tl.captions and not tl.motion and not tl.graphics and not tl.broll and dur > 8:

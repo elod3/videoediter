@@ -120,6 +120,12 @@ def _parse_effects(v) -> list:
     return out
 
 
+def time_now() -> str:
+    import time
+
+    return time.strftime("%Y-%m-%d %H:%M")
+
+
 class EditOps:
     # ------------------------------------------------------------------ viteză și freeze
     def speed_set(self, clip_ids: str, speed: float) -> str:
@@ -778,14 +784,300 @@ class EditOps:
         return reelplan.plan(self.tl, trs, max_hits)
 
     def reel_check(self, path: str | None = None) -> str:
-        """Verificatorul de slop (vedit/reelcheck.py): reguli pe timeline și, cu un render, pe imagine."""
-        from . import reelcheck
+        """Verificatorul de slop (vedit/reelcheck.py): reguli pe timeline și, cu un render, pe imagine.
+        Cu un client legat: și muzica față de tipul conturilor lui (music-rights)."""
+        from . import clients, reelcheck
 
-        issues = reelcheck.check(self.tl)
+        cs = clients.load(self.s.client) if self.s.client else None
+        issues = reelcheck.check(self.tl, self._sources(), cs.accounts if cs else None)
         if path:
             issues += reelcheck.faces_covered(self.tl, path)
             issues.sort(key=lambda x: (x.level, x.at))
         return reelcheck.report(issues)
+
+    def _sources(self) -> dict[str, dict]:
+        """Proveniența fiecărui asset folosit (meta + rol): stock / generat / descărcat / muzică cu licența ei."""
+        out = {}
+        for aid in self.s.assets:
+            info = dict(self.s.meta.get(aid, {}))
+            info["role"] = self.s.roles.get(aid, "")
+            out[aid] = info
+        return out
+
+    # ------------------------------------------------------------------ clienții agenției (vedit/clients.py)
+    def client_link(self, client: str) -> str:
+        from . import clients
+
+        clients.check_id(client)
+        cs = clients.load(client)
+        self.s.client = client
+        self.save()
+        return f"proiectul e al clientului {client}\n{clients.view(cs)}"
+
+    def _client(self) -> str:
+        if not self.s.client:
+            raise ValueError("proiectul nu e legat de un client: client_link(client='nume-client')")
+        return self.s.client
+
+    def client_system(self, action: str = "show", fields: dict | None = None) -> str:
+        """show: sistemul clientului. save: îl ia din proiect (stil, paletă, subtitrări, brand) + `fields`.
+        apply: îl pune pe proiect (începutul oricărui clip nou al clientului)."""
+        from . import clients
+
+        cid = self._client()
+        cs = clients.load(cid)
+        if action == "show":
+            return clients.view(cs)
+        if action == "save":
+            tl = self.tl
+            cs.motion_style, cs.caption_style = tl.motion_style, tl.caption_style
+            cs.motion_palette = dict(tl.motion_palette)
+            if tl.brand.is_set():
+                self.brand_kit_save(cid)
+                cs.brand_kit = cid
+            for k, v in (fields or {}).items():
+                if k not in clients.ClientSystem.model_fields or k == "updated":
+                    raise ValueError(f"câmp necunoscut: {k} ({', '.join(clients.ClientSystem.model_fields)})")
+                setattr(cs, k, v)
+            cs = clients.ClientSystem.model_validate(cs.model_dump())
+            clients.save(cid, cs)
+            return f"sistemul lui {cid} salvat\n{clients.view(cs)}"
+        if action == "apply":
+            done = []
+            if cs.brand_kit:
+                try:
+                    self.brand_kit_apply(cs.brand_kit)
+                    done.append(f"kit {cs.brand_kit}")
+                except ValueError as e:
+                    done.append(f"kit {cs.brand_kit} lipsă ({e})")
+            with self.edit() as tl:
+                if cs.motion_style:
+                    tl.motion_style = cs.motion_style
+                    done.append(f"stil {cs.motion_style}")
+                if cs.motion_palette:
+                    tl.motion_palette = dict(cs.motion_palette)
+                    done.append("paleta")
+                if cs.caption_style:
+                    tl.caption_style = cs.caption_style
+                    done.append(f"subtitrări {cs.caption_style}")
+            rest = [x for x in (cs.sound and f"sunet: {cs.sound}", cs.thumbs and f"thumbnail: {cs.thumbs}",
+                                cs.rules and "reguli: " + "; ".join(cs.rules)) if x]
+            return f"aplicat: {', '.join(done) or 'nimic de aplicat'}" + ("\nde respectat:\n" + "\n".join(rest) if rest else "")
+        raise ValueError("action: show, save sau apply")
+
+    def _latest_render(self) -> str | None:
+        vids = sorted((self.dir / "renders").glob("*.mp4"), key=lambda f: f.stat().st_mtime)
+        return vids[-1].name if vids else None
+
+    def review_notes(self, notes: str, new_round: bool = True) -> str:
+        """Notițele clientului (cu timpi) → ce e pe montaj în fiecare punct: clipul, ce se aude, ce e pe ecran.
+        new_round=True le înregistrează ca rundă nouă de revizie, legată de ultimul render."""
+        from . import clients
+
+        parsed = clients.parse_notes(notes)
+        if not parsed:
+            raise ValueError("nicio notiță (una pe rând, ex. „0:12 scoate pauza”)")
+        tl, words = self.tl, self._spoken_words()
+        for n in parsed:
+            if n.at < 0:
+                continue
+            t1 = n.end if n.end is not None else n.at
+            for c, s in zip(tl.clips, tl.starts()):
+                if s <= n.at < s + c.duration:
+                    n.clip = c.id
+                    break
+            n.heard = " ".join(w for t, w in words if n.at - 1.0 <= t <= t1 + 1.5)[:160]
+            n.on_screen = [f"{g.id} {g.kind}" for g in tl.graphics if g.start <= t1 and g.end >= n.at] + \
+                          [f"{m.id} {m.block}" for m in tl.motion if m.start <= t1 and m.end >= n.at]
+        rounds = clients.load_rounds(self.dir)
+        head = ""
+        if new_round:
+            r = clients.Round(n=len(rounds) + 1, date=time_now(), render=self._latest_render(), notes=parsed)
+            rounds.append(r)
+            clients.save_rounds(self.dir, rounds)
+            incl = clients.load(self.s.client).rounds if self.s.client else 2
+            head = f"runda {r.n} din {incl} incluse" + (f" (render {r.render})" if r.render else "")
+            if r.n > incl:
+                head += " · PESTE runde incluse: spune-i lui Előd înainte (se facturează)"
+        rows = [head] if head else []
+        for n in parsed:
+            when = "general" if n.at < 0 else f"{n.at:.2f}" + (f"-{n.end:.2f}" if n.end else "") + "s"
+            ctx = " · ".join(x for x in (n.clip and f"clip {n.clip}", n.heard and f"se aude „{n.heard}”",
+                                          n.on_screen and "pe ecran " + ", ".join(n.on_screen)) if x)
+            rows.append(f"- {when}: {n.text}" + (f"\n    [{ctx}]" if ctx else ""))
+        return "\n".join(rows)
+
+    def review_status(self) -> str:
+        from . import clients
+
+        rounds = clients.load_rounds(self.dir)
+        if not rounds:
+            return "nicio rundă de revizie"
+        incl = clients.load(self.s.client).rounds if self.s.client else 2
+        rows = [f"{len(rounds)} runde din {incl} incluse"]
+        for r in rounds:
+            rows.append(f"runda {r.n} ({r.date}, {r.render or 'fără render'}): {len(r.notes)} notițe")
+        return "\n".join(rows)
+
+    def _features(self) -> dict:
+        """Ce se poate compara între postări: durata, ritmul, hook-ul, stilul, muzica."""
+        tl = self.tl
+        cuts = max(len(tl.clips) - 1, 0)
+        first = sorted([(g.start, g.text or g.kind) for g in tl.graphics if g.start < 2.5] +
+                       [(m.start, str(m.params.get("text") or m.block)) for m in tl.motion if m.start < 2.5])
+        words = [w for t, w in self._spoken_words() if t < 3.0]
+        music = self.s.meta.get(tl.music.asset, {}).get("title") if tl.music else None
+        return {"duration": round(tl.duration, 1), "cuts_per_min": round(60 * cuts / max(tl.duration, 1), 1),
+                "hook_text": first[0][1][:60] if first else "", "opening": " ".join(words)[:80],
+                "blocks": sorted({m.block for m in tl.motion}), "style": tl.motion_style, "captions": tl.caption_style,
+                "music": music, "format": f"{tl.width}x{tl.height}"}
+
+    def perf_record(self, platform: str, metrics: dict, url: str = "", date: str = "") -> str:
+        """Cifrele unei postări (din Insights / Studio / API, după 48-72 h) în jurnalul clientului, cu montajul."""
+        from . import clients
+
+        cid = self._client()
+        if platform not in clients.METRICS:
+            raise ValueError(f"platform: {', '.join(clients.METRICS)}")
+        bad = [k for k in metrics if k not in clients.METRICS[platform]]
+        if bad:
+            raise ValueError(f"metrici necunoscute pe {platform}: {', '.join(bad)} "
+                             f"(cunoscute: {', '.join(clients.METRICS[platform])})")
+        m = {k: float(v) for k, v in metrics.items()}
+        feats = self._features()
+        row = {"project": self.s.name, "platform": platform, "date": date or time_now(), "url": url,
+               "metrics": m, "rates": clients.rates(platform, m, feats["duration"]), "features": feats}
+        clients.perf_add(cid, row)
+        return f"înregistrat pe {cid}/{platform}: " + " · ".join(f"{k} {v:g}" for k, v in row["rates"].items())
+
+    def perf_report(self) -> str:
+        from . import clients
+
+        return clients.perf_report(self._client())
+
+    def _face_light(self, aid: str, samples: int = 5) -> list[dict]:
+        """Lumina pe față în `samples` cadre ale unui asset: media feței, partea ei luminată (percentila 90, key),
+        restul cadrului (L*, 0-100), cât e arsă și cutia feței. Cache pe asset."""
+        def measure() -> list[dict]:
+            import cv2
+
+            from . import colorcheck
+            from .faces import get_detector
+            from .ff import FFError, run
+
+            m = self._asset(aid)
+            det, out = get_detector(), []
+            for k in range(samples):
+                t = m.duration * (k + 0.5) / samples
+                jpg = self.dir / "cache" / f"{aid}.light_{k}.jpg"
+                try:
+                    run(["-y", "-ss", f"{t:.3f}", "-i", m.path, "-frames:v", "1", "-vf", "scale=640:-2", "-q:v", "3",
+                         str(jpg)], timeout=60)
+                except FFError:
+                    continue
+                bgr = cv2.imread(str(jpg))
+                if bgr is None:
+                    continue
+                faces = det(bgr)
+                if not faces:
+                    out.append({"t": round(t, 2), "face": None})
+                    continue
+                f = max(faces, key=lambda x: x.area)
+                lab = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB)[..., 0].astype(np.float32) * 100 / 255
+                H, W = lab.shape
+                x0, y0 = max(int(f.x * W), 0), max(int(f.y * H), 0)
+                x1, y1 = int((f.x + f.w) * W), int((f.y + f.h) * H)
+                px = lab[y0:y1, x0:x1]
+                bg = np.ones_like(lab, bool)
+                bg[max(y0 - (y1 - y0), 0):, max(x0 - (x1 - x0), 0):min(x1 + (x1 - x0), W)] = False  # fără om
+                out.append({"t": round(t, 2), "face": [f.x, f.y, f.w, f.h], "face_l": float(px.mean()),
+                            "face_key": float(np.percentile(px, 90)), "frame_l": float(lab.mean()),
+                            "bg_l": float(lab[bg].mean()) if bg.any() else float(px.mean()),
+                            "clipped": colorcheck.read(bgr, None, [f]).face_clipped})
+            return out
+
+        return self._cache(aid, f"face_light_{samples}", measure)
+
+    def _low_key(self, aid: str) -> bool:
+        """Lumină întunecată VOITĂ (Iman, Veritasium, film): fața are partea luminată bine expusă (key ≥ 45 L*)
+        și stă peste restul cadrului, care e mult mai jos. color_auto nu o „repară” spre gri mediu."""
+        rows = [r for r in self._face_light(aid) if r.get("face")]
+        if len(rows) < 2:
+            return False
+        import statistics
+
+        key = statistics.median(r["face_key"] for r in rows)
+        frame = statistics.median(r["frame_l"] for r in rows)
+        return key >= 45 and frame <= 35 and key - frame >= 20
+
+    def footage_check(self, aid: str, samples: int = 5) -> str:
+        """Filmarea brută, ca la un director de imagine (skill shoot-guide): rezoluție, HDR, sunet (zgomot, ecou,
+        clipping), lumina pe față (arsă, prea închisă, fereastra în spate), încadrarea. Pentru fiecare problemă:
+        ce repară montajul și ce îi spui clientului să schimbe la filmarea următoare."""
+        import statistics
+
+        from .ff import FFError
+
+        m = self._asset(aid)
+        if not m.has_video:
+            raise ValueError(f"{aid} nu are imagine")
+        out: list[tuple[str, str, str]] = []   # (nivel, problema, ce îi spui clientului)
+        short = min(m.width, m.height)
+        if short < 1080:
+            out.append(("P1", f"rezoluție mică ({m.width}x{m.height})", "filmează în 4K sau măcar 1080p, 30 fps"))
+        if m.fps and m.fps < 23.9:
+            out.append(("P1", f"{m.fps:.0f} fps", "30 fps (setarea de cameră, nu modul economic)"))
+        if m.hdr:
+            out.append(("P2", "HDR (iPhone / Dolby Vision): culorile se convertesc la SDR, pielea poate ieși ștearsă",
+                        "oprește HDR Video din setările camerei pentru clipurile de social media"))
+        if m.has_audio:
+            try:
+                a = self._audio_check(aid)
+                if a.clipping_pct > 0.1:
+                    out.append(("P0", f"sunet distorsionat (clipping {a.clipping_pct:.2f}%)",
+                                "microfonul mai departe de gură sau nivelul mai jos; un lavalieră pe piept"))
+                if a.snr_db < 20:
+                    out.append(("P1", f"zgomot / cameră (SNR {a.snr_db:.0f} dB)",
+                                "microfon lavalieră (de la ~80-150 lei) și o cameră cu mobilă/textile, nu goală"))
+                if a.speech_db < -32:
+                    out.append(("P2", f"vocea încet ({a.speech_db:.0f} dBFS)", "microfonul mai aproape de gură"))
+            except (ValueError, FFError):
+                pass
+        rows = self._face_light(aid, samples)
+        lit = [r for r in rows if r.get("face")]
+        n = len(lit)
+        # low-key intenționat (Iman, Veritasium): media feței 16-45 L*, dar partea luminată 35-75 și fața peste
+        # restul cadrului. Subexpus = nici partea luminată nu are lumină și fața nu iese din cadru.
+        dark = sum(r["face_key"] < 30 and r["face_l"] <= r["frame_l"] + 3 for r in lit)
+        back = sum(r["bg_l"] - r["face_l"] > 12 for r in lit)
+        clipped = sum(r["clipped"] > 0.08 for r in lit)
+        high = sum(r["face"][1] < 0.02 for r in lit)
+        low = sum(r["face"][1] + r["face"][3] / 2 > 0.62 for r in lit)
+        sizes = [r["face"][2] * r["face"][3] for r in lit]
+        if n == 0:
+            out.append(("P2", "nicio față în cadrele verificate", "dacă e un vlog / talking head, fața în cadru"))
+        else:
+            half = n / 2
+            if back >= half:
+                out.append(("P1", "fundalul e mai luminos decât fața (fereastra / lumina în spate)",
+                            "stai cu fața spre fereastră sau lateral față de ea, nu cu spatele"))
+            if dark >= half:
+                out.append(("P1", "fața prea întunecată", "mai multă lumină pe față: fereastra în față sau o lampă"))
+            if clipped >= half:
+                out.append(("P1", "fața arsă (alb fără detaliu)", "blochează expunerea pe față (ține apăsat pe față, "
+                                                                 "AE/AF Lock) și trage puțin în jos luminozitatea"))
+            if high >= half:
+                out.append(("P2", "capul tăiat sus", "telefonul puțin mai departe sau mai jos; ochii pe treimea de sus"))
+            if low >= half:
+                out.append(("P2", "fața prea jos în cadru", "telefonul la nivelul ochilor, nu de jos"))
+            if sizes and statistics.median(sizes) < 0.01:
+                out.append(("P2", "fața foarte mică în cadru", "mai aproape de cameră (cadru de la piept în sus)"))
+        if not out:
+            return f"{aid}: filmare bună ({m.width}x{m.height}, {m.fps:.0f} fps, {n} cadre cu fața verificate)"
+        out.sort()
+        rows = [f"{aid}: {m.width}x{m.height}, {m.fps:.0f} fps, {n}/{len(rows) or samples} cadre cu față"]
+        rows += [f"{lvl} {what} → clientului: {tip}" for lvl, what, tip in out]
+        return "\n".join(rows)
 
     def clip_alone(self, c, s: float, motion=None, captions: bool = True):
         """Timeline-ul unui singur clip (pornit de la 0), cu tot ce cade peste el mutat în timpul lui: blocuri,

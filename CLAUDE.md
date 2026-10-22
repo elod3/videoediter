@@ -54,7 +54,8 @@ Exemple de cum arată: `skills/color-theory`, `skills/sound-theory` (surse + mă
 | `vedit/resolve.py`, `integrations/resolve/` | FCPXML dus-întors cu DaVinci Resolve; scriptul Lua din meniul Resolve (`make resolve-install`) |
 | `vedit/publish/` | publicarea pe conturile clienților: `vault.py` (seif criptat, izolat pe client), `service.py` (pregătire + publicare cu verificări), `youtube.py`, `meta.py` (Instagram + Facebook), `tiktok.py`, `cli.py` (`vedit-accounts`). Vezi `docs/PUBLICARE.md` |
 | `vedit/visual_search.py` | căutare în filmările proiectului după ce se vede (CLIP ViT-B/32 cuantizat prin onnxruntime, sha256 fixat): un cadru la `every` s, vectorii în `cache/<asset>.clip_<every>.npz`; tool-ul `visual_search` |
-| `vedit/reelcheck.py`, `reelplan.py` | verificatorul de slop (`reel_check`, reguli P0/P1/P2 pe timeline + fața pe render) și planul din transcript (`reel_plan`) |
+| `vedit/clients.py` | clienții agenției în `VEDIT_HOME/.clients/<client>/`: `system.json` (sistemul: stil, paletă, conturi, reguli, runde), `perf.jsonl` (cifrele postărilor cu montajul); notițele de revizie cu timp → `reviews.json` în proiect. `ProjectState.client` leagă proiectul. Scrierea datelor de client e refuzată sub lacăt (job) |
+| `vedit/reelcheck.py`, `reelplan.py` | verificatorul de slop (`reel_check`, reguli P0/P1/P2 pe timeline + fața pe render; cu client: muzica față de tipul conturilor, originalitatea, intro-ul de brand) și planul din transcript (`reel_plan`) |
 | `vedit/mcp_server.py` | serverul MCP (`vedit-mcp`): tool-uri subțiri peste `Project`, toate prin decoratorul `@tool` |
 | `vedit/cli.py` | `vedit <tool> k=v` pentru debug |
 | `vedit/api/app.py` | FastAPI (`vedit-server`): proiecte, upload, timeline, joburi, SSE, servește `web/dist` |

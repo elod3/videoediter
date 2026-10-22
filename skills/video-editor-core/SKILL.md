@@ -10,6 +10,9 @@ randarea e deterministă. Starea stă pe server, în proiect — nu o ține în 
 
 ## Ordinea fixă (nu sări pași)
 
+0. **Clientul** — dacă proiectul e al unui client al agenției: `client_link` + `client_system(apply)` (skill
+   `client-system`) și `footage_check` pe filmările noi (skill `shoot-guide`). Muzica pe conturi business: skill
+   `music-rights`. Notițele de revizie: `review_notes` (skill `client-review`).
 1. **Ingest** — `asset_add` pentru fiecare fișier. Notează id-urile (a0, a1, ...).
    **Pozele** (JPG/PNG/WebP) devin clipuri fixe de 60 s: folosește 2-4 s din fiecare (`clip_add`) cu
    `zoom_animate` 1.0→1.12 (Ken Burns), sau ca B-roll (produs pe ecran în timp ce se vorbește despre el).
