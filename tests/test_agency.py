@@ -7,7 +7,6 @@ import pytest
 from vedit import clients, guard, reelcheck
 from vedit import mcp_server as m
 from vedit.project import Project
-from vedit.timeline import Music
 from vedit.transcribe import Transcript, Word
 
 

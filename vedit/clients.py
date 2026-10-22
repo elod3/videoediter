@@ -12,7 +12,7 @@ import time
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 Account = Literal["business", "creator", "personal"]
 PLATFORMS = ("instagram", "facebook", "tiktok", "youtube")
