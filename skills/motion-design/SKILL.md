@@ -78,6 +78,26 @@ Fiecare bloc stă pe **cuvântul care îl justifică** în transcript. Fără mo
 început sau final (`images={"logo": "a5"}`, `tagline` = sloganul lor, dacă au). La shorts, doar la final: în primele
 secunde contează hook-ul, nu logo-ul.
 
+## 2b. Scene ilustrate: un om care face ceva (`ill_walk`, `ill_steps`, `ill_desk`)
+
+Pentru o idee care se arată mai bine decât se scrie, editorii lui Iman taie din vorbitor pe o scenă 3D: un om fără
+față într-o lume albastră merge spre o țintă, urcă, lucrează. Le avem ca blocuri pe tot ecranul (`full`):
+
+| bloc | ce se întâmplă | pe ce frază |
+|---|---|---|
+| `ill_walk` | omul merge pe drum spre ușa țintei (`goal`), camera îl urmărește; la final dansează / privește / sare | „drumul spre…”, „de la X la Y”, „obiectivul meu era…” |
+| `ill_steps` | sare din treaptă în treaptă (`steps`: $1K → $10K → $100K → $1M), ultima în accent | orice scară de progres, „întâi…, apoi…” |
+| `ill_desk` | lucrează la laptop, apar notificări (`items`: „+$1.200”, „Client nou”) | „lucrez de acasă”, „banii intră”, „primii clienți” |
+
+Reguli (staging, din *The Illusion of Life* și din ghidurile de explainer):
+- **o singură acțiune pe scenă**, terminată înainte de următoarea; fundalul nu are detalii care fură privirea;
+- **3-7 s**: destul cât acțiunea să se termine, nu mai mult; maxim 2-3 scene ilustrate într-un reel de 30-40 s;
+- **lumea are o nuanță** (`hue`, implicit albastru) și **un singur obiect cald** (ținta, treapta finală, laptopul):
+  acolo e ideea (skill color-theory);
+- **etichetele sunt scurte** (cifre, 1-3 cuvinte); fraza o spune vocea;
+- **sincronizare**: `times` pe cuvintele rostite (aterizarea pe „100 de mii”, notificarea pe „primul client”);
+- tăietura în scenă și înapoi la vorbitor e dură, cu un whoosh discret (`sfx_auto` îl pune).
+
 ## 3. Densitate și ritm
 
 Două regimuri, după format:

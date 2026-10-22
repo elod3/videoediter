@@ -100,6 +100,10 @@ capitole care se descifrează, card 3D cu poză, cursor care apasă pe CTA.
   foarte închisă (60 / 30 / 10). Culoarea de brand a clientului are prioritate.
 - Agentul dă doar parametri (text, cifre); blocurile sunt șabloane din repo, randate fără rețea.
 
+- **Scene ilustrate 3D** (`ill_walk`, `ill_steps`, `ill_desk`): un om care face ceva, într-o lume monocromă cu un
+  singur obiect cald, ca la editorii lui Iman. Omul merge spre o țintă, urcă treptele unei scări de cifre
+  ($1K → $1M), lucrează la birou și îi apar notificări. Personajul e manechinul fără față din Universal Animation
+  Library (Quaternius, CC0, 43 de animații); camera și animațiile sunt deterministe, ca restul blocurilor.
 - **Motion blur adevărat** (`motion_blur`): fiecare cadru al blocurilor HTML e media a 2-16 momente dintr-un obturator
   de 180°, pe alfa premultiplicat (fără halou închis la marginea textului). Doar la prima randare; cadrele intră în
   cache.

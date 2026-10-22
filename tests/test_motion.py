@@ -153,6 +153,9 @@ _DET_PARAMS = {
     "review": {"name": "Ana", "text": "Super serviciu, recomand"},
     "comment_reply": {"user": "ion", "text": "Cât costă?"},
     "progress": {"value": 80, "label": "gata"},
+    "ill_walk": {"goal": "$10K", "from": "$0"},
+    "ill_steps": {"steps": ["$1K", "$10K", "$100K"]},
+    "ill_desk": {"items": ["+$1,200", "Client nou"]},
 }
 
 
@@ -193,9 +196,16 @@ def test_blocks_draw_the_same_frame_in_any_order():
         finally:
             cdp.close()
 
+    try:
+        engine.ill_model()
+        has_ill = True
+    except engine.MotionError:                # personajul scenelor ilustrate nu e instalat (CI)
+        has_ill = False
     bad = {}
     for block, spec in mo.BLOCK_HELP.items():
         if block.startswith("ae_") or block in ("image_card", "logo_reveal", "scene_card", "float_cards"):
+            continue
+        if block.startswith("ill_") and not has_ill:
             continue
         p = _DET_PARAMS.get(block) or {k: "Patruzeci de clienți" for k, t in spec["params"].items() if t == "str*"}
         page = engine.page_for(block, p, style, W, H, DUR, {})

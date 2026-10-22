@@ -1,0 +1,73 @@
+<style>
+  .ill-label { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; font-weight: 800;
+               font-size: calc(var(--u)*5); color: #fff; text-shadow: 0 .08em .5em rgba(0,0,0,.5); opacity: 0; }
+  .ill-label.last { color: var(--accent); font-size: calc(var(--u)*6.4); }
+  #title { position: absolute; left: 6%; right: 6%; top: 7%; text-align: center; font-size: calc(var(--u)*4.2);
+           letter-spacing: .18em; text-transform: uppercase; color: rgba(255,255,255,.92); }
+</style>
+<script>
+/* ill_steps: urcarea. Platforme care cresc ca un grafic cu bare (fiecare cu eticheta ei: $1K, $10K, $100K, $1M),
+   ultima în accent (ținta); omul sare din una în alta, văzut din lateral, camera urcă cu el. Pe orice scară de
+   progres: „întâi 1.000, apoi 10.000…”, „nivelul 1, 2, 3”, „pas cu pas până la…”. times = secundele din bloc în
+   care aterizează pe fiecare treaptă după prima (pe cuvântul rostit). */
+function build(V) {
+  var P = V.P;
+  return ILL.load().then(function (gltf) {
+    var w = ILL.world(V, { fogNear: 10, fogFar: 34, fov: V.vertical ? 46 : 32 });
+    var C = w.colors, D = V.DUR;
+    var steps = (P.steps || []).slice(0, 5), n = steps.length;
+    w.skyline(5, -6, -40, 80, 0);
+    // treptele urcă și se depărtează (pe vertical se văd toate: cea de acum jos, ținta sus, în accent)
+    var base = 0.5, rise = 0.9, plats = [];
+    for (var i = 0; i < n; i++) {
+      var h = base + i * rise, x = i * 0.55, z = -i * 2.5;
+      var b = w.box(1.7, h, 1.7, C.tone(0.30 + 0.05 * i, 0.55), x, 0, z);
+      if (i === n - 1) w.hot(b);
+      plats.push({ x: x, z: z, h: h });
+    }
+    var man = w.person(gltf);
+    man.pos.x = 0; man.pos.z = 0; man.pos.y = plats[0].h; man.pos.ry = Math.PI;   // privește spre trepte (-z)
+
+    // când aterizează pe fiecare treaptă: din times (pe cuvintele rostite) sau egal pe durată
+    var lands = [], start = 0.5, stop = Math.max(start + 0.9 * (n - 1), D - 1.0);
+    for (var k = 1; k < n; k++) {
+      var t = P.times && P.times[k - 1] != null ? Number(P.times[k - 1]) : start + (stop - start) * k / (n - 1);
+      lands.push(Math.max(t, (lands.length ? lands[lands.length - 1] : 0.3) + 0.85));
+    }
+    var segT = 0;
+    lands.forEach(function (tl, k) {
+      var a = plats[k], b2 = plats[k + 1], t0 = tl - 0.8;     // 0,25 s pregătire, 0,55 s în aer
+      man.play(k === 0 ? "Idle_Loop" : "Jump_Land", segT, t0, k === 0 ? {} : { hold: true });
+      // în aer păstrează poza de desprindere (Jump_Loop din bibliotecă are brațele în T)
+      man.play("Jump_Start", t0, tl, { hold: true });
+      V.tl.fromTo(man.pos, { x: a.x, z: a.z }, { x: b2.x, z: b2.z, duration: 0.55, ease: "none" }, t0 + 0.25);
+      var peak = Math.max(a.h, b2.h) + 0.9;
+      V.tl.fromTo(man.pos, { y: a.h }, { y: peak, duration: 0.27, ease: "power2.out" }, t0 + 0.25);
+      V.tl.fromTo(man.pos, { y: peak }, { y: b2.h, duration: 0.28, ease: "power2.in", immediateRender: false }, t0 + 0.52);
+      segT = tl;
+    });
+    man.play("Jump_Land", segT, segT + 0.4, { hold: true });
+    man.play(P.end === "look" ? "Idle_Talking_Loop" : "Dance_Loop", segT + 0.4, D + 1);
+
+    // etichetele: fiecare apare când omul ajunge pe treapta ei (prima de la început)
+    steps.forEach(function (s, i) {
+      var el = w.label(s, plats[i].x, plats[i].h + 2.3, plats[i].z, i === n - 1 ? "last" : "");  // plutește deasupra treptei
+      var at = i === 0 ? 0.15 : lands[i - 1] - 0.15;
+      V.tl.fromTo(el, { opacity: 0, scale: 0.8 }, { opacity: 1, scale: 1, duration: 0.35, ease: "vPop" }, at);
+      if (i < n - 1) V.tl.fromTo(el, { opacity: 1 }, { opacity: 0, duration: 0.3, immediateRender: false }, lands[i] + 0.2);
+    });
+
+    // camera: din spate și din stânga, puțin de sus; urmărește omul și privește între el și ținta din vârf
+    var top = plats[n - 1];
+    w.tickers.push(function () {
+      var c = w.cam, m = man.pos;
+      c.x = m.x - 1.8; c.y = m.y + 3.4; c.z = m.z + 7.4;
+      c.tx = m.x + (top.x - m.x) * 0.45; c.ty = m.y + 0.9 + (top.h - m.y) * 0.4; c.tz = m.z + (top.z - m.z) * 0.5;
+    });
+    if (P.title) {
+      var t2 = V.el("div", "display"); t2.id = "title"; V.text(t2, P.title);
+      V.reveal(t2, 0.15, { y: V.u });
+    }
+  });
+}
+</script>

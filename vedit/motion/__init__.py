@@ -106,6 +106,27 @@ BLOCK_HELP: dict[str, dict] = {
         "params": {"title": "str", "items": "list*"},
         "dur": (3, 9),
     },
+    "ill_walk": {
+        "help": "SCENĂ ILUSTRATĂ 3D (lume monocromă, om fără față, ca la editorii lui Iman): omul merge pe drum spre "
+                "țintă (ușa în accent, cu eticheta goal), camera îl urmărește; la final dansează (celebrate), privește "
+                "(look) sau sare (jump). Pe „drumul spre…”, „pas cu pas”, „de la X la Y”, „obiectivul meu”",
+        "params": {"goal": "str", "from": "str", "title": "str", "end": "celebrate|look|jump", "hue": "str"},
+        "dur": (3, 9), "full": True,
+    },
+    "ill_steps": {
+        "help": "SCENĂ ILUSTRATĂ 3D: urcarea. Platforme care cresc ca un grafic (steps = etichetele lor, 2-5: "
+                "„$1K”, „$10K”, „$100K”, „$1M”), ultima în accent; omul sare din una în alta, camera urcă cu el. "
+                "times = secundele din bloc când aterizează pe fiecare treaptă după prima (pe cuvântul rostit)",
+        "params": {"steps": "list*", "times": "list", "title": "str", "end": "celebrate|look", "hue": "str"},
+        "dur": (3, 10), "full": True,
+    },
+    "ill_desk": {
+        "help": "SCENĂ ILUSTRATĂ 3D: omul lucrează la birou (laptopul în accent), deasupra apar pe rând notificări "
+                "(items, 1-4: „+$1.200”, „Client nou”, „Comandă #48”); camera se apropie. Pe „lucrez de acasă”, "
+                "„banii intră”, „primii clienți”, „un sistem care merge singur”. times = când apare fiecare",
+        "params": {"items": "list*", "times": "list", "title": "str", "pose": "idle|talk", "hue": "str"},
+        "dur": (2.5, 9), "full": True,
+    },
     "stack_title": {
         "help": "tipografie de reel în 3 registre: rând mic sans (top) + CUVÂNT uriaș condensat (word) + scris de mână "
                 "în accent (accent) + rând mic (bottom); cu behind=true capul acoperă cuvântul. Pe cuvântul-cheie al frazei; "

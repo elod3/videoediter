@@ -23,6 +23,18 @@ from pathlib import Path
 HERE = Path(__file__).parent
 BLOCKS = HERE / "blocks"
 RUNTIME = HERE / "runtime"
+RUNTIME3D = HERE / "runtime3d"   # scenele ilustrate (ill_*): three.js 0.147 (MIT) + ill.js
+
+
+def ill_model() -> Path:
+    """Personajul scenelor ilustrate: manechinul + 43 de animații din Universal Animation Library (Quaternius, CC0)."""
+    p = Path(os.environ.get("VEDIT_ILL_MODEL") or Path.home() / ".local/share/vedit/ill/UAL1_Standard.glb")
+    if not p.is_file():
+        raise MotionError(
+            "lipsește personajul scenelor ilustrate: UAL1_Standard.glb (Universal Animation Library, Quaternius, CC0, "
+            "quaternius.com) în ~/.local/share/vedit/ill/ sau calea în VEDIT_ILL_MODEL")
+    return p
+
 
 
 class MotionError(RuntimeError):
@@ -177,11 +189,19 @@ def page_for(block: str, params: dict, style: dict, width: int, height: int, dur
     (d / "fonts").mkdir()
     for f in list(fonts.glob("*.ttf")) + list((HERE / "fonts").glob("*.ttf")) + list((HERE / "fonts").glob("*.woff2")):
         shutil.copy(f, d / "fonts" / f.name)
+    extra = ""
+    if block.startswith("ill_"):  # scenă 3D: three.js + încărcătorul glTF + ill.js + personajul
+        for f in RUNTIME3D.iterdir():
+            if f.is_file():
+                shutil.copy(f, d / f.name)
+        shutil.copy(ill_model(), d / "ual.glb")
+        extra = "".join(f'<script src="{n}"></script>' for n in
+                        ("three.min.js", "GLTFLoader.js", "SkeletonUtils.js", "ill.js"))
     frag = src.read_text(encoding="utf-8")  # blocul: <style> + <script>function build(V){...}</script>
     payload = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
     libs = "".join(f'<script src="{n}"></script>' for n in
                    ("gsap.min.js", "SplitText.min.js", "ScrambleTextPlugin.min.js", "DrawSVGPlugin.min.js",
-                    "CustomEase.min.js", "icons.js", "maps.js"))
+                    "CustomEase.min.js", "icons.js", "maps.js")) + extra
     html = ('<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="base.css"></head><body>'
             f'<div id="stage"></div><script id="vedit-data" type="application/json">{payload}</script>{libs}'
             f'{frag}<script src="vedit.js"></script></body></html>')
@@ -225,6 +245,9 @@ def cache_key(block: str, params: dict, style: dict, width: int, height: int, fp
         h.update(ec.cli().encode() if ec.available() else b"-")
     else:
         files = [BLOCKS / f"{block}.html", *RUNTIME.iterdir()]
+        if block.startswith("ill_"):
+            files += [*RUNTIME3D.iterdir()]
+            h.update(str(ill_model().stat().st_size).encode())
     for f in sorted(files):
         if f.is_file():
             h.update(f.read_bytes())

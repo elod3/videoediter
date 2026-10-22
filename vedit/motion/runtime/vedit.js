@@ -245,7 +245,17 @@
     var go = function () {
       try {
         if (typeof window.build !== "function") throw new Error("blocul nu are build(V)");
-        window.build(V);
+        // build poate fi asincron (scenele 3D își încarcă personajul): restul așteaptă promisiunea
+        var built = window.build(V);
+        if (built && typeof built.then === "function") {
+          built.then(finish, function (e) { window.__vedit_error = String(e && e.stack || e); filmReady(); });
+          return;
+        }
+        finish();
+      } catch (e) { window.__vedit_error = String(e && e.stack || e); filmReady(); }
+    };
+    var finish = function () {
+      try {
         // accentul care se schimbă în timpul blocului (roșu -> albastru pe „înainte / după”): tot ce folosește
         // var(--accent) trece lin în noua culoare, într-o treime de secundă, la P.accent_at
         if (P.accent_to) {
@@ -261,12 +271,16 @@
             V.outAt);
         }
         tl.set({}, {}, DUR); // cronologia ține exact cât blocul
+        // fromTo pictează startul imediat la construire: mai multe tween-uri pe același obiect (o săritură repetată)
+        // lasă la t=0 startul ULTIMULUI. Un drum până la capăt și înapoi (fără callback-uri) le așază pe toate.
+        tl.progress(1, true).progress(0, true);
         var path = P._track || [];
         var stage = document.getElementById("stage");
         window.__vedit.seek = function (t) {
           seed(t);  // același t = aceeași imagine, oricare ar fi ordinea cadrelor (efectele cu Math.random)
           var tt = Math.min(Math.max(t, 0), DUR);
           tl.seek(tt, false);
+          if (V.onFrame) V.onFrame(tt);   // scenele 3D: personajul și camera la timpul t (mixer.setTime)
           // tween-urile care desenează din onUpdate (cifre, descifrări, lame): la un seek înapoi, înaintea startului
           // lor, GSAP nu le mai cheamă și textul rămâne cel de mai târziu; le desenăm explicit la starea lui t
           tl.getChildren(true, true, false).forEach(function (tw) {
