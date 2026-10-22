@@ -1,4 +1,6 @@
 """Blocurile de motion (HTML + GSAP în Chromium): validare, stiluri, culori din filmare, cadre cu alfa, randare."""
+from pathlib import Path
+
 import numpy as np
 import pytest
 
@@ -229,3 +231,27 @@ def test_inspect_finds_cut_text_and_reel_check_reports_it(vhome, talking_video, 
                                                            "fonts": ["Fraunces"], "error": ""})
     rep = p.reel_check()
     assert "textul „Ana Pop” e tăiat de caseta lui" in rep and "fontul „Fraunces” nu s-a încărcat" in rep
+
+
+@needs_chrome
+def test_motion_blur_averages_the_shutter_without_dark_halo(tmp_path):
+    """Motion blur (obturator 180°, media pe alfa premultiplicat): pe o mișcare rapidă apar margini semi-transparente,
+    iar culoarea lor rămâne a textului (alb), nu se închide spre negru (haloul de la media pe alfa simplu)."""
+    import cv2
+
+    style = mo.resolve_style("iman", {"accent": "#E8B04B", "dark": "#101010", "dark2": "#181818"})
+    p = {"text": "Momentum is the most powerful force", "times": [0.1, 0.4, 0.7, 0.9, 1.2, 1.5], "layout": "fly"}
+    sharp = mo.render_frames("orbit_words", p, style, 270, 480, 24, 2.0, tmp_path / "s")
+    blur = mo.render_frames("orbit_words", {**p, "_blur": 6}, style, 270, 480, 24, 2.0, tmp_path / "b")
+
+    def frame(d, i):
+        return cv2.imread(str(Path(d) / f"{i:05d}.png"), cv2.IMREAD_UNCHANGED).astype(np.float32)
+
+    diffs = [np.abs(frame(sharp, i) - frame(blur, i)).mean() for i in range(48)]
+    i = int(np.argmax(diffs))
+    assert diffs[i] > 1.0                                   # blur-ul schimbă cadrele cu mișcare
+    b, s = frame(blur, i), frame(sharp, i)
+    soft = lambda x: (x[..., 3] > 20) & (x[..., 3] < 200)  # noqa: E731  marginile semi-transparente
+    assert soft(b).sum() > soft(s).sum()                    # blur-ul lățește marginile
+    # pe alfa simplu, media cu pixelii transparenți (negri) ar închide marginile; pe premultiplicat rămân ca textul
+    assert b[soft(b)][:, :3].mean() > 0.8 * s[soft(s)][:, :3].mean()

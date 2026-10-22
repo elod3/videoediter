@@ -307,9 +307,14 @@ def render_many(jobs: list[dict]) -> list[Path]:
                         cdp.open((t["page"] / "index.html").as_uri(), t["width"], t["height"])
                         _wait_ready(cdp, t["block"])
                         page = t["page"]
+                    nb = int(t["params"].get("_blur") or 0)
                     for i in range(i0, i1):
-                        cdp.eval(f"window.__vedit.seek({i / t['fps']:.6f})")
-                        (t["tmp"] / f"{i:05d}.png").write_bytes(cdp.shot())
+                        if nb > 1:
+                            png = _blurred(cdp, i, t["fps"], nb)
+                        else:
+                            cdp.eval(f"window.__vedit.seek({i / t['fps']:.6f})")
+                            png = cdp.shot()
+                        (t["tmp"] / f"{i:05d}.png").write_bytes(png)
             except BaseException as e:  # noqa: BLE001 - se ridică în firul principal
                 errors.append(e)
             finally:
@@ -335,6 +340,29 @@ def render_many(jobs: list[dict]) -> list[Path]:
             if "tmp" in t:
                 shutil.rmtree(t["tmp"], ignore_errors=True)
     return outs
+
+
+SHUTTER = 0.5   # obturator de 180° (jumătate de cadru), centrat pe cadru: implicitul din After Effects și din film
+
+
+def _blurred(cdp: _Pipe, i: int, fps: float, samples: int) -> bytes:
+    """Motion blur adevărat: media a `samples` momente din obturator (ca `openfilm render --blur` și After Effects).
+    Pe alfa premultiplicat: altfel marginile textului alb pe transparent ies cu un halou închis."""
+    import cv2
+    import numpy as np
+
+    acc = None
+    for j in range(samples):
+        t = (i + ((j + 0.5) / samples - 0.5) * SHUTTER) / fps
+        cdp.eval(f"window.__vedit.seek({max(t, 0.0):.6f})")
+        im = cv2.imdecode(np.frombuffer(_rgba(cdp.shot()), np.uint8), cv2.IMREAD_UNCHANGED).astype(np.float32)
+        im[..., :3] *= im[..., 3:4] / 255.0
+        acc = im if acc is None else acc + im
+    acc /= samples
+    a = acc[..., 3:4]
+    acc[..., :3] = np.where(a > 0.5, acc[..., :3] * 255.0 / np.maximum(a, 1e-6), 0)
+    out = np.clip(acc + 0.5, 0, 255).astype(np.uint8)
+    return cv2.imencode(".png", out, [cv2.IMWRITE_PNG_COMPRESSION, 1])[1].tobytes()
 
 
 def render_frames(block: str, params: dict, style: dict, width: int, height: int, fps: float, duration: float,

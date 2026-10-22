@@ -100,6 +100,14 @@ capitole care se descifrează, card 3D cu poză, cursor care apasă pe CTA.
   foarte închisă (60 / 30 / 10). Culoarea de brand a clientului are prioritate.
 - Agentul dă doar parametri (text, cifre); blocurile sunt șabloane din repo, randate fără rețea.
 
+- **Motion blur adevărat** (`motion_blur`): fiecare cadru al blocurilor HTML e media a 2-16 momente dintr-un obturator
+  de 180°, pe alfa premultiplicat (fără halou închis la marginea textului). Doar la prima randare; cadrele intră în
+  cache.
+- **Același cadru în orice ordine**: blocurile desenează la fel cadrul t, oricum ar fi împărțită randarea între
+  procese (regula din protocolul OpenFilm; testul `test_blocks_draw_the_same_frame_in_any_order`).
+- **Verificarea blocurilor în `reel_check`**: text tăiat de cadru sau de casetă, fonturi care nu s-au încărcat, erori
+  în pagină.
+
 ## 5. Efecte vizuale, viteză, culoare
 
 | Funcție | Ce face |

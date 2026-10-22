@@ -731,6 +731,15 @@ def motion_style(project: str, style: str = "", palette: str = "auto") -> str:
 
 
 @tool
+def motion_blur(project: str, samples: int = 8) -> str:
+    """Motion blur adevărat pe blocurile de motion (HTML): `samples` momente pe cadru dintr-un obturator de 180°,
+    ca în After Effects și în film. Mișcările rapide (cuvinte care zboară, carduri, whip) nu mai „sacadează”.
+    0 = oprit. Costă timp de randare (de ~samples ori, o singură dată: cadrele intră în cache). Pune-l înainte
+    de render-ul final; blocurile ae_* au blur-ul lor din EffectCraft."""
+    return Project(project).motion_blur_set(samples)
+
+
+@tool
 def motion_add(project: str, block: str, start: float, end: float, params: str = "{}", style: str = "",
                images: str = "{}", track: str = "", behind: bool = False) -> str:
     """Bloc de motion pe montaj (secunde de montaj). params: JSON cu câmpurile blocului (motion_blocks), ex.

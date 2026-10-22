@@ -188,7 +188,9 @@ Murch, mascarea, synchresis, ce se aude pe telefon): skill `sound-theory`; verif
 7. Efecte fără idee: glow pe tot, particule ca decor, raze de lumină pe tot clipul, shatter „pentru că se
    poate”.
 8. Gradient violet-albastru, neon, glassmorphism.
-9. Mișcare fără motion blur la viteze mari (stroboscop) sau blur peste tot (ceață).
+9. Mișcare fără motion blur la viteze mari (stroboscop) sau blur peste tot (ceață). Pe blocurile HTML:
+   `motion_blur(project, 8)` înainte de render-ul final (obturator de 180°, ca în After Effects și în film; 8
+   momente pe cadru, 16 = ca AE). Blocurile `ae_*` au blur-ul lor din EffectCraft.
 10. Elemente care se taie sec la finalul blocului (fără ieșire).
 11. Tranziția „de pachet” (cub, pagină, stea) la fiecare tăietură.
 12. Animație care începe înainte de cuvânt (spoiler) sau mult după (decalaj).

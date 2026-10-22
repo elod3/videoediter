@@ -747,6 +747,15 @@ class EditOps:
         return {"style": self.tl.motion_style, "palette": pal,
                 "about": mo.styles_list()[self.tl.motion_style].get("about", "")}
 
+    def motion_blur_set(self, samples: int = 8) -> str:
+        """Motion blur pe blocurile de motion HTML (skill motion-principles): `samples` momente pe cadru dintr-un
+        obturator de 180°. 0 = fără. Randarea blocurilor durează de ~`samples` ori mai mult (doar la prima randare)."""
+        if samples not in (0, 1) and not 2 <= samples <= 16:
+            raise ValueError("samples: 0 (fără) sau 2-16 (8 = ca OpenFilm, 16 = ca After Effects)")
+        with self.edit() as tl:
+            tl.motion_blur = 0 if samples <= 1 else samples
+        return f"motion blur: {'oprit' if samples <= 1 else f'{samples} momente pe cadru, obturator 180°'}"
+
     def scene_card(self, clip_id: str, corner: str = "tr", hold: float = 1.4, size: float = 0.36,
                    exit: bool = True) -> str:
         """Tranziția „scena veche devine card”: ultimul cadru REAL al scenei de dinainte (randat cu tot ce era pe el)
