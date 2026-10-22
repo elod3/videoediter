@@ -138,9 +138,14 @@ def scene(h: Hit, k: int, next_t: float) -> dict:
     end = round(end, 2)
     if k % 3 == 1 and 3 <= len(h.phrase) <= 6:
         t0 = h.phrase[0][1]
-        return {"block": "orbit_words", "start": round(t0 - 0.05, 2), "end": round(max(end, t0 + 1.6), 2),
-                "params": {"text": " ".join(p[0] for p in h.phrase), "times": [round(p[1] - t0 + 0.05, 2) for p in h.phrase],
-                           "emphasis": [_clean(h.word)], "layout": "arc"}, "behind": True}
+        stop = min(max(end, t0 + 1.6), next_t - 0.2)
+        # doar cuvintele rostite cât ține blocul (blocul se oprește la lovitura / tăietura următoare)
+        phrase = [p for p in h.phrase if p[1] - t0 + 0.05 < stop - (t0 - 0.05) - 0.3]
+        if len(phrase) >= 3:
+            return {"block": "orbit_words", "start": round(t0 - 0.05, 2), "end": round(stop, 2),
+                    "params": {"text": " ".join(p[0] for p in phrase),
+                               "times": [round(p[1] - t0 + 0.05, 2) for p in phrase],
+                               "emphasis": [_clean(h.word)], "layout": "arc"}, "behind": True}
     top = " ".join(h.before[-4:])[:40]
     return {"block": "stack_title", "start": start, "end": end,
             "params": {k2: v for k2, v in {"top": top, "word": w.upper() if len(w) <= 6 else w.capitalize(),
