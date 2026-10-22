@@ -32,7 +32,17 @@ function build(V) {
   if (num) V.reveal(num, 0.2, { y: V.u });
   var final = String(P.title);
   V.tl.fromTo(title, { opacity: 0 }, { opacity: 1, duration: .2 }, 0.35);
-  V.tl.to(title, { duration: Math.min(1.1, V.DUR * .4), scrambleText: { text: final, chars: "ABCDEFGHIJKLMNOPRSTUVZ0123456789", speed: .6, revealDelay: .15 }, ease: "none" }, 0.35);
+  // descifrarea calculată din progres (nu ScrambleText, care schimbă literele după câte cadre a desenat, deci
+  // depinde de ordinea cadrelor): literele se fixează de la stânga, restul se schimbă de ~12 ori pe secundă
+  var POOL = "ABCDEFGHIJKLMNOPRSTUVZ0123456789", sd = Math.min(1.1, V.DUR * .4), sc = { p: 0 };
+  var hash = function (i, k) { var x = Math.imul(i * 374761393 + k * 668265263, 1274126177); return (x ^ (x >>> 13)) >>> 0; };
+  V.tl.fromTo(sc, { p: 0 }, { p: 1, duration: sd, ease: "none", onUpdate: function () {
+    var fixed = Math.floor(Math.max(0, (sc.p - .15) / .85) * final.length), tick = Math.floor(sc.p * sd * 12), out = "";
+    for (var i = 0; i < final.length; i++) {
+      out += (i < fixed || final[i] === " ") ? final[i] : POOL[hash(i, tick) % POOL.length];
+    }
+    title.textContent = out;
+  } }, 0.35);
   V.tl.fromTo(rule, { scaleX: 0 }, { scaleX: 1, duration: .6 }, 0.7);
   if (sub) V.reveal(sub, 0.9, { y: V.u });
 }

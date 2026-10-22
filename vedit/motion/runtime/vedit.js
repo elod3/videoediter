@@ -7,6 +7,17 @@
 (function () {
   "use strict";
   window.__vedit = { ready: false, seek: function () { return false; } };
+  // Math.random repornește dintr-o sămânță a lui t la fiecare cadru (ca în protocolul OpenFilm): ScrambleText și
+  // orice bloc cu „aleator” desenează la fel cadrul t, chiar dacă bucățile de randare pornesc din mijloc
+  var _rs = 1;
+  var seed = function (t) { _rs = (Math.round(t * 1000) * 2654435761) >>> 0 || 1; };
+  Math.random = function () {
+    _rs = (_rs + 0x6D2B79F5) >>> 0;
+    var x = _rs;
+    x = Math.imul(x ^ (x >>> 15), x | 1);
+    x ^= x + Math.imul(x ^ (x >>> 7), x | 61);
+    return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+  };
   try {
     var D = JSON.parse(document.getElementById("vedit-data").textContent);
     var P = D.params || {}, S = D.style || {}, W = D.width, H = D.height, DUR = D.duration;
@@ -43,7 +54,27 @@
     CustomEase.create("vOut", S.ease_out || "0.7,0,0.84,0");
     CustomEase.create("vPop", S.ease_pop || "0.34,1.56,0.64,1");
 
-    var tl = gsap.timeline({ paused: true, defaults: { ease: "vIn", duration: S.dur_in || 0.7 } });
+    // lazy: false: GSAP amână prima desenare a unui tween până la următorul tick; la un seek direct (o bucată de
+    // randare pornită din mijloc) captura ar prinde literele încă neaplicate. Fără amânare, cadrul t e mereu același.
+    gsap.defaults({ lazy: false });
+    // un easing cu overshoot (vPop urcă la 1.56) duce blur(6px)→blur(0px) pe sub zero: blur(-0.3px) e CSS invalid,
+    // browserul îl ignoră și rămâne valoarea VECHE (neclar la un seek direct, clar după cadrul dinainte). Orice blur
+    // negativ devine 0, în toate tween-urile (și în stilurile cu easing propriu).
+    var noNegBlur = function (v) { return String(v).replace(/blur\(\s*-[\d.e-]+px\s*\)/g, "blur(0px)"); };
+    var guard = function (vars) {
+      if (vars && typeof vars === "object" && vars.filter != null) {
+        var mods = vars.modifiers || {}, own = mods.filter;
+        mods.filter = own ? function (v, t) { return noNegBlur(own(v, t)); } : noNegBlur;
+        vars.modifiers = mods;
+      }
+    };
+    [gsap.core.Timeline.prototype, gsap].forEach(function (o) {
+      ["to", "fromTo", "from"].forEach(function (m) {
+        var orig = o[m];
+        o[m] = function () { guard(arguments[m === "fromTo" ? 2 : 1]); return orig.apply(this, arguments); };
+      });
+    });
+    var tl = gsap.timeline({ paused: true, defaults: { ease: "vIn", duration: S.dur_in || 0.7, lazy: false } });
     var outDur = S.dur_out == null ? 0.45 : S.dur_out;
 
     var scene = P._scene || {};
@@ -209,14 +240,26 @@
         }
         if (P._dodge && (V.face || P._caps) && !(P._track || []).length) dodgeFace();
         if (!V.noExit) {
-          tl.to("#stage", { opacity: 0, filter: "blur(" + (0.8 * u) + "px)", y: -1.2 * u, duration: outDur, ease: "vOut" },
+          // fromTo, nu to: un `to` își ia startul din ce era pe ecran la prima desenare, care depinde de ordinea cadrelor
+          tl.fromTo("#stage", { opacity: 1, filter: "blur(0px)", y: 0 },
+            { opacity: 0, filter: "blur(" + (0.8 * u) + "px)", y: -1.2 * u, duration: outDur, ease: "vOut", immediateRender: false },
             V.outAt);
         }
         tl.set({}, {}, DUR); // cronologia ține exact cât blocul
         var path = P._track || [];
         var stage = document.getElementById("stage");
         window.__vedit.seek = function (t) {
-          tl.seek(Math.min(Math.max(t, 0), DUR), false);
+          seed(t);  // același t = aceeași imagine, oricare ar fi ordinea cadrelor (efectele cu Math.random)
+          var tt = Math.min(Math.max(t, 0), DUR);
+          tl.seek(tt, false);
+          // tween-urile care desenează din onUpdate (cifre, descifrări, lame): la un seek înapoi, înaintea startului
+          // lor, GSAP nu le mai cheamă și textul rămâne cel de mai târziu; le desenăm explicit la starea lui t
+          tl.getChildren(true, true, false).forEach(function (tw) {
+            var cb = tw.vars && tw.vars.onUpdate;
+            if (cb && tt < tw.startTime() + (tw.parent && tw.parent !== tl ? tw.parent.startTime() : 0)) {
+              tw.progress(0, true); cb.call(tw);
+            }
+          });
           if (path.length) {  // blocul urmărește obiectul: totul se mută cu cât s-a mutat obiectul de la început
             var p = V.track(t);
             if (V.onTrack) V.onTrack(p); else gsap.set(stage, { x: (p.x - path[0][1]) * W, y: (p.y - path[0][2]) * H });

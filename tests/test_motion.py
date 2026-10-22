@@ -132,3 +132,76 @@ def test_motion_block_in_render(vhome, talking_video):
     # tăietura de dinainte mută blocul (ripple), ca la grafice
     p.remove_range(0.0, 0.5)
     assert abs(p.tl.motion[0].start - 0.5) < 0.05
+
+
+# parametri de probă pentru blocurile cu câmpuri obligatorii speciale (restul primesc un text)
+_DET_PARAMS = {
+    "stat": {"value": 12500, "suffix": " lei", "label": "în prima lună"},
+    "bars": {"labels": ["ian", "feb", "mar"], "values": [3, 7, 12]},
+    "line_chart": {"values": [1, 3, 2, 8]},
+    "compare": {"left_label": "Înainte", "right_label": "După", "left_value": "3", "right_value": "40"},
+    "day_counter": {"from": 1, "to": 30, "label": "zile"},
+    "orbit_words": {"text": "Momentum is the most powerful force", "times": [0.1, 0.4, 0.7, 0.9, 1.2, 1.5],
+                    "emphasis": ["powerful"]},
+    "stack_title": {"word": "MOMENTUM", "top": "the most powerful", "accent": "force", "reveal": "glow"},
+    "pin": {"label": "aici", "x": 0.5, "y": 0.5},
+    "list": {"items": ["Ofertă clară", "Un pas", "Dovadă"]},
+    "steps": {"items": ["Filmezi", "Montăm", "Postezi"]},
+    "extrude": {"word": "MOMENTUM"},
+    "review": {"name": "Ana", "text": "Super serviciu, recomand"},
+    "comment_reply": {"user": "ion", "text": "Cât costă?"},
+    "progress": {"value": 80, "label": "gata"},
+}
+
+
+@needs_chrome
+def test_blocks_draw_the_same_frame_in_any_order():
+    """Regula din protocolul OpenFilm: același t = aceeași imagine, oricare ar fi ordinea cadrelor. Randarea împarte
+    blocurile lungi în bucăți pe mai multe procese, deci o bucată pornește din mijloc; un bloc care depinde de cadrul
+    dinainte „sare” la îmbinare. Prinde: ScrambleText (litere după numărul de desenări), blur negativ din easing cu
+    overshoot (CSS invalid, rămâne valoarea veche), `to` / onUpdate care nu revin la un seek înapoi."""
+    import io
+    import random
+    import shutil
+
+    from PIL import Image
+
+    from vedit.motion import engine
+
+    W, H, DUR = 270, 480, 3.0
+    style = mo.resolve_style("iman", {"accent": "#E8B04B", "dark": "#101010", "dark2": "#181818"})
+    times = [round(DUR * (i + 0.5) / 8, 3) for i in range(8)]
+    order = times[:]
+    random.Random(7).shuffle(order)
+
+    def small(x):  # media pe 8x8: zgomotul de rasterizare de pe margini se pierde, un element schimbat nu
+        h, w = x.shape[0] // 8 * 8, x.shape[1] // 8 * 8
+        return x[:h, :w].reshape(h // 8, 8, w // 8, 8, 4).mean((1, 3))
+
+    def shots(page, ts):
+        cdp = engine._Pipe(W, H)
+        try:
+            cdp.open((page / "index.html").as_uri(), W, H)
+            engine._wait_ready(cdp, "test")
+            out = {}
+            for t in ts:
+                cdp.eval(f"window.__vedit.seek({t:.6f})")
+                out[t] = small(np.asarray(Image.open(io.BytesIO(cdp.shot())).convert("RGBA"), np.float32))
+            return out
+        finally:
+            cdp.close()
+
+    bad = {}
+    for block, spec in mo.BLOCK_HELP.items():
+        if block.startswith("ae_") or block in ("image_card", "logo_reveal", "scene_card", "float_cards"):
+            continue
+        p = _DET_PARAMS.get(block) or {k: "Patruzeci de clienți" for k, t in spec["params"].items() if t == "str*"}
+        page = engine.page_for(block, p, style, W, H, DUR, {})
+        try:
+            a, b = shots(page, times), shots(page, order)
+        finally:
+            shutil.rmtree(page, ignore_errors=True)
+        worst = max(float(np.abs(a[t] - b[t]).max()) for t in times)
+        if worst > 64:  # zgomotul de rasterizare (text cu blur și umbră) stă sub ~52; un element schimbat trece de 100
+            bad[block] = round(worst)
+    assert not bad, f"blocuri care depind de ordinea cadrelor: {bad}"

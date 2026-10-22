@@ -128,7 +128,8 @@ function build(V) {
       edge.style.transform = "translateX(" + (wipe.p * wr.width).toFixed(1) + "px)";
     } }, at);
     V.tl.fromTo(edge, { opacity: 0 }, { opacity: 1, duration: .08 }, at);
-    V.tl.to(edge, { opacity: 0, scaleY: 1.3, duration: .25, ease: "power1.out" }, at + wdur - .05);
+    V.tl.fromTo(edge, { opacity: 1, scaleY: 1 }, { opacity: 0, scaleY: 1.3, duration: .25, ease: "power1.out",
+                                                  immediateRender: false }, at + wdur - .05);
     // în urma lamei literele mai păstrează puțin din lumină, apoi se răcesc
     var glowC = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || "#F5C542";
     V.tl.fromTo(word, { textShadow: "0px 0px " + (fs * .1).toFixed(1) + "px " + glowC },
@@ -147,7 +148,8 @@ function build(V) {
     px.sort(function () { return rnd() - .5; });
     V.tl.fromTo(px, { opacity: 0 }, { opacity: 1, duration: .01, stagger: { each: .18 / px.length } }, at);
     V.tl.fromTo(chars, { opacity: 0 }, { opacity: 1, duration: .01, stagger: .02 }, at + .12);
-    V.tl.to(px, { opacity: 0, duration: .01, stagger: { each: .28 / px.length } }, at + .2);
+    V.tl.fromTo(px, { opacity: 1 }, { opacity: 0, duration: .01, stagger: { each: .28 / px.length }, immediateRender: false },
+                at + .2);
     V.tl.fromTo(word, { filter: "blur(" + V.blur * .5 + "px)" }, { filter: "blur(0px)", duration: .35 }, at + .1);
   } else {  // blur: literele cad din mare și neclar, cu decalaj mic
     V.tl.fromTo(chars, { opacity: 0, scale: 1.35, yPercent: -8, filter: "blur(" + V.blur * 1.6 + "px)" },

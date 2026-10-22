@@ -55,7 +55,7 @@ function build(V) {
   V.tl.fromTo(line, { drawSVG: "0%" }, { drawSVG: "100%", duration: draw, ease: "power2.inOut" }, 0.3);
   V.tl.fromTo(area, { opacity: 0 }, { opacity: 1, duration: draw * .8 }, 0.5);
   var o = { v: vals[0] };
-  V.tl.to(o, { v: last, duration: draw, ease: "power2.inOut", onUpdate: function () { V.text(big, fmt(o.v)); } }, 0.3);
+  V.tl.fromTo(o, { v: o.v }, { v: last, duration: draw, ease: "power2.inOut", onUpdate: function () { V.text(big, fmt(o.v)); } }, 0.3);
   V.tl.fromTo(dot, { scale: 0, transformOrigin: "50% 50%" }, { scale: 1, duration: .45, ease: "vPop" }, 0.3 + draw - .1);
 }
 </script>

@@ -117,8 +117,9 @@ function build(V) {
                   { z: 0, rotationY: 0, xPercent: 0, opacity: 1, filter: "blur(0px)", duration: .38, ease: "vIn" }, at);
       if (i + 2 < groups.length) {
         var out = times[i + 2];
-        V.tl.to(g.el, { z: 60 * V.u, rotationY: side * 35, xPercent: side * 80, opacity: 0, filter: "blur(" + V.blur * 3 + "px)",
-                        duration: .3, ease: "vOut" }, out - .05);
+        V.tl.fromTo(g.el, { z: 0, rotationY: 0, xPercent: 0, opacity: 1, filter: "blur(0px)" },
+                    { z: 60 * V.u, rotationY: side * 35, xPercent: side * 80, opacity: 0, filter: "blur(" + V.blur * 3 + "px)",
+                      duration: .3, ease: "vOut", immediateRender: false }, out - .05);
       }
     });
     return;
