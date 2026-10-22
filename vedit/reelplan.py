@@ -23,6 +23,77 @@ course sure obviously probably maybe kind sort thing things stuff guys listen lo
 zic zis părerea cred știi adică practic deci gen bine păi oricum sigur poate fel chestie chestii lucru lucruri
 """.split())
 NUM = re.compile(r"\d")
+UNITS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
+         "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "unu": 1, "doi": 2, "două": 2, "trei": 3, "patru": 4,
+         "cinci": 5, "zece": 10, "douăzeci": 20, "treizeci": 30, "patruzeci": 40, "cincizeci": 50}
+SCALE = {"hundred": 100, "sute": 100, "sută": 100, "thousand": 1000, "mii": 1000, "mie": 1000, "k": 1000,
+         "million": 10 ** 6, "millions": 10 ** 6, "milion": 10 ** 6, "milioane": 10 ** 6, "billion": 10 ** 9,
+         "miliard": 10 ** 9, "miliarde": 10 ** 9}
+MONEY = {"dollars": "$", "dollar": "$", "bucks": "$", "lei": " lei", "euro": " €", "euros": " €", "eur": " €"}
+
+
+def _numberish(w: str) -> bool:
+    c = w.lower().strip(".,!?")
+    return bool(NUM.search(c)) or c in UNITS or c in SCALE
+
+
+def amount(words: list, i: int) -> tuple[float, str, str, str] | None:
+    """Suma rostită în jurul cuvântului i („your first hundred thousand dollars”, „$10 ,000”, „40 de mii de lei”):
+    (valoare, prefix, sufix, eticheta de după). None dacă nu e o sumă / cifră."""
+    lo = i
+    while lo > 0 and _numberish(words[lo - 1][0]):
+        lo -= 1
+    hi = i
+
+    def joins(k: int) -> bool:  # „40 de mii”: „de” leagă cifra de ordinul ei
+        return (_clean(words[k][0]) == "de" and k + 1 < len(words)
+                and words[k + 1][0].lower().strip(".,!?") in SCALE)
+
+    while hi + 1 < len(words) and (_numberish(words[hi + 1][0]) or words[hi + 1][0].strip().startswith(",")
+                                   or joins(hi + 1)):
+        hi += 1
+    toks = [words[k][0].strip() for k in range(lo, hi + 1)]
+    if not any(_numberish(t) for t in toks):
+        return None
+    total, cur, money = 0, 0, ""
+    for t in toks:
+        c = t.lower().strip(".!?")
+        if c.startswith("$"):
+            money = "$"
+        digits = re.sub(r"[^\d.]", "", c.replace(",", ""))
+        if c.startswith(",") and digits:            # „$10” „,000” (whisper taie cifrele)
+            cur = cur * 10 ** len(digits) + int(digits)
+        elif digits:
+            cur += float(digits) if "." in digits else int(digits)
+        elif c in UNITS:
+            cur += UNITS[c]
+        elif c in SCALE:
+            if SCALE[c] == 100:
+                cur = (cur or 1) * 100
+            else:
+                total += (cur or 1) * SCALE[c]
+                cur = 0
+    value = total + cur
+    # eticheta: cuvintele de după, doar din aceeași propoziție (nu sare peste „.”, „,” sau „?”)
+    after = []
+    if words[hi][0].rstrip()[-1:] not in ".,!?":
+        for w in words[hi + 1:hi + 5]:
+            after.append(w[0])
+            if w[0].rstrip()[-1:] in ".,!?":
+                break
+    if len(after) > 1 and _clean(after[0]) == "de" and _clean(after[1]) in MONEY:
+        after = after[1:]
+    if after and _clean(after[0]) in MONEY:
+        money = money or MONEY[_clean(after[0])]
+        after = after[1:] if after[0].rstrip()[-1:] not in ".,!?" else []
+    if after and _clean(after[0]) in ("de",):
+        after = after[1:]
+    if not value:
+        return None
+    label = " ".join(a.strip(".,!?") for a in after[:2] if _clean(a) not in STOP)
+    prefix = money if money == "$" else ""
+    suffix = money if money and money != "$" else ""
+    return value, prefix, suffix, label
 TIME_UNITS = {"zile", "zi", "days", "day", "săptămâni", "weeks", "luni", "months", "ani", "years", "ore", "hours"}
 
 
@@ -72,8 +143,8 @@ def pick(words: list[tuple[str, float, float, str]], duration: float, max_hits: 
         if not content[i] or cw in FILLER:
             continue
         sc = 0.0
-        if NUM.search(cw):
-            sc += 5.0                                      # cifrele sunt dovezi: aproape mereu lovitură
+        if NUM.search(cw) or cw in SCALE:
+            sc += 5.0                                      # cifrele (și „million”, „mii”) sunt dovezi: aproape mereu lovitură
         sc += min(len(cw), 9) / 6                          # lungimea: puțin (măsurat, nu prezice)
         nxt = words[i + 1][1] if i + 1 < len(words) else duration
         pause = nxt - b
@@ -96,6 +167,9 @@ def pick(words: list[tuple[str, float, float, str]], duration: float, max_hits: 
     for sc, i in scored:
         score[i] = max(sc, score.get(i, sc))
     chosen: list[int] = []
+    hook = [(sc, i) for sc, i in scored if words[i][1] < 2.5]
+    if hook:  # editorul pune mereu ceva în primele secunde: aici se pierd cei mai mulți oameni
+        chosen.append(max(hook)[1])
     for sc, i in sorted(scored, reverse=True):
         if _clean(words[i][0]) in {_clean(words[j][0]) for j in chosen}:
             # același cuvânt a doua oară („stoner friends”, „gamer friends”): lovitura e pe ce diferă, determinantul
@@ -124,13 +198,41 @@ def pick(words: list[tuple[str, float, float, str]], duration: float, max_hits: 
     return hits
 
 
-def scene(h: Hit, k: int, next_t: float) -> dict:
-    """Blocul propus pentru o lovitură (motion_add)."""
+def compact(value: float, prefix: str = "", suffix: str = "") -> str:
+    """12500 → 12.5K, 1000000 → 1M (cuvântul uriaș al unei sume)."""
+    for d, u in ((10 ** 9, "B"), (10 ** 6, "M"), (10 ** 3, "K")):
+        if value >= d:
+            n = value / d
+            num = f"{n:.1f}".rstrip("0").rstrip(".") if n % 1 else str(int(n))
+            return f"{prefix}{num}{u}{suffix}"
+    return f"{prefix}{value:g}{suffix}"
+
+
+def scene(h: Hit, k: int, next_t: float, clip_start: float = 0.0, words: list | None = None,
+          idx: int | None = None, stats_before: int = 0) -> dict | None:
+    """Blocul propus pentru o lovitură (motion_add), în interiorul clipului lui: un bloc din spatele persoanei care
+    trece peste tăietură se vede lipit de cadrul vechi. Lângă o tăietură, blocul începe mai devreme; dacă nu încape
+    nici așa (clip prea scurt), lovitura se sare (None)."""
     w = re.sub(r"[^\w%ăâîșțĂÂÎȘȚ-]", "", h.word)
-    end = round(min(h.t + 1.4, next_t - 0.2), 2)
-    start = round(max(h.t - 0.15, 0.0), 2)
-    end = round(max(end, start + 1.2), 2)
+    limit = next_t - 0.2
+    start = max(h.t - 0.15, clip_start, 0.0)
+    if limit - start < 1.2:
+        start = max(clip_start, limit - 1.2)
+    if limit - start < 1.0 or start > h.t:
+        return None
+    start = round(start, 2)
+    end = round(min(max(h.t + 1.4, start + 1.2), limit), 2)
     nxt = _clean(h.after[0]) if h.after else ""
+    got = amount(words, idx) if words is not None and idx is not None else None
+    if got and (got[1] or got[2] or got[0] >= 100) and not (nxt in TIME_UNITS and got[0] < 100):
+        value, prefix, suffix, label = got
+        if stats_before >= 2:   # a treia cifră animată la rând e monotonă: suma devine cuvântul uriaș
+            return {"block": "stack_title", "start": start, "end": end, "behind": True,
+                    "params": {k2: v for k2, v in {"word": compact(value, prefix, suffix), "top": label,
+                                                   "reveal": "blur"}.items() if v}}
+        return {"block": "stat", "start": start, "end": round(min(max(end, start + 2.0), limit), 2),
+                "params": {k2: v for k2, v in {"value": value, "prefix": prefix, "suffix": suffix,
+                                               "label": label}.items() if v not in ("", None)}, "behind": False}
     if NUM.search(w) and nxt in TIME_UNITS:
         n = int(re.sub(r"\D", "", w) or 1)
         return {"block": "day_counter", "start": start, "end": round(max(end, start + 1.5), 2),
@@ -161,11 +263,23 @@ def plan(tl, transcripts: dict, max_hits: int = 6) -> str:
     hits = pick(words, tl.duration, max_hits=max_hits, min_gap=2.0 if reel else 6.0)
     starts = tl.starts()
     lines = [f"plan de reel: {len(hits)} lovituri în {tl.duration:.1f} s (o scenă la ~{tl.duration / max(len(hits), 1):.1f} s)"]
+    index = {w[1]: i for i, w in enumerate(words)}
+    blocks: list[str] = []
     for k, h in enumerate(hits):
         nxt = hits[k + 1].t if k + 1 < len(hits) else tl.duration
-        # nu trece blocul din spate peste o tăietură
+        # nu trece blocul din spate peste o tăietură: rămâne în clipul în care se rostește cuvântul
         cut = next((s for s in starts[1:] if h.t < s < nxt), None)
-        sc = scene(h, k, min(nxt, cut) if cut else nxt)
+        clip_start = max([s for s in starts if s <= h.t] or [0.0])
+        run = 0
+        for prev in reversed(blocks):
+            if prev != "stat":
+                break
+            run += 1
+        sc = scene(h, k, min(nxt, cut) if cut else nxt, clip_start, words, index.get(h.t), run)
+        if sc is None:
+            lines.append(f"{h.t:6.2f}s  „{h.word}”  → sărit: clipul e prea scurt pentru un bloc (pune un punch-in)")
+            continue
+        blocks.append(sc["block"])
         dur = sc["end"] - sc["start"]
         lines.append(f"{h.t:6.2f}s  „{h.word}”  → {sc['block']} ({dur:.1f} s){'  [în spate]' if sc['behind'] else ''}")
         lines.append("        motion_add(" + json.dumps({k2: v for k2, v in sc.items()}, ensure_ascii=False) + ")")

@@ -487,3 +487,27 @@ def test_reel_plan_picks_like_an_editor():
     hits = [h.word for h in reelplan.pick(words, 11.0, max_hits=4, min_gap=2.0)]
     assert "opinion," not in hits and "Okay" not in hits
     assert "stoner" in hits and "gamer" in hits and "friends." not in hits
+
+
+def test_reel_plan_amounts_hook_and_cuts():
+    """Sumele rostite devin cifre (stat), cel mult două la rând; hook-ul are mereu ceva în primele 2,5 s; blocul
+    rămâne în clipul lui (nu trece peste tăietură)."""
+    from vedit import reelplan
+
+    W = lambda s: [(t, i * 0.3, i * 0.3 + 0.2, f"w{i}") for i, t in enumerate(s.split())]  # noqa: E731
+    assert reelplan.amount(W("your first hundred thousand dollars online."), 3)[:2] == (100000, "$")
+    assert reelplan.amount(W("earn your first $10 ,000 online."), 3)[0] == 10000
+    assert reelplan.amount(W("am făcut 40 de mii de lei luna asta"), 2)[:3] == (40000, "", " lei")
+    assert reelplan.amount(W("make a million dollars. One of the"), 2)[3] == ""          # eticheta nu sare propoziția
+    assert reelplan.amount(W("this is great"), 1) is None
+    assert reelplan.compact(100000, "$") == "$100K" and reelplan.compact(12500, "", " lei") == "12.5K lei"
+
+    words = [(t, a, a + 0.3, f"a0:w{k}") for k, (t, a) in enumerate(
+        [("So", 0.0), ("you", 0.2), ("want", 0.4), ("money.", 0.7), ("I", 3.0), ("made", 3.2), ("fifty", 3.5),
+         ("thousand", 3.8), ("dollars", 4.1), ("at", 4.5), ("twenty.", 4.7), ("Never", 8.0), ("quit.", 8.4)])]
+    hits = reelplan.pick(words, 10.0, max_hits=3, min_gap=2.0)
+    assert hits[0].t < 2.5                                                     # hook-ul
+    h = next(x for x in hits if x.word == "thousand")
+    sc = reelplan.scene(h, 1, 4.5, clip_start=3.0, words=words, idx=7)       # tăietura la 4.5
+    assert sc["block"] == "stat" and sc["params"]["value"] == 50000 and sc["end"] <= 4.3 and sc["start"] >= 3.0
+    assert reelplan.scene(h, 1, 3.9, clip_start=3.7, words=words, idx=7) is None   # clip prea scurt: sare
