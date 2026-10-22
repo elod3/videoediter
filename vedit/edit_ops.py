@@ -790,6 +790,13 @@ class EditOps:
 
         cs = clients.load(self.s.client) if self.s.client else None
         issues = reelcheck.check(self.tl, self._sources(), cs.accounts if cs else None)
+        if self.tl.motion:
+            try:
+                issues += self.motion_issues()
+            except Exception as e:  # noqa: BLE001  fără Chromium: verificarea pe pagini nu se poate face, restul da
+                issues.append(reelcheck.Issue("P2", -1, f"blocurile nu au putut fi deschise pentru verificare ({e})",
+                                              "motion_preview pe fiecare bloc"))
+            issues.sort(key=lambda x: (x.level, x.at))
         if path:
             issues += reelcheck.faces_covered(self.tl, path)
             issues.sort(key=lambda x: (x.level, x.at))
@@ -1160,6 +1167,35 @@ class EditOps:
         dur = mv.end - mv.start
         at = dur * 0.6 if at < 0 else min(max(at, 0), dur)
         return self.frame_at(mv.start + at, f"motion_{mid}")
+
+    def motion_issues(self) -> list:
+        """Blocurile de motion deschise ca în randare: text tăiat de cadru sau de casetă, fonturi lipsă, erori în
+        pagină (motion.engine.inspect). Ca Issue-uri pentru reel_check."""
+        from . import render
+        from .motion.engine import inspect
+        from .reelcheck import Issue
+
+        tl, jobs = self.tl, []
+        render.motion_frames(tl, {k: v for k, v in self.s.assets.items()}, tl.width, tl.height, jobs)
+        owners = [mv for mv in tl.motion for _ in render.motion_layers(mv)]
+        out, done = [], set()
+        W, H = (tl.width // 2, tl.height // 2) if max(tl.width, tl.height) > 1280 else (tl.width, tl.height)
+        for mv, j in zip(owners, jobs):
+            if mv.id in done or j["block"].startswith("ae_") or "_layer" in j["params"] and j["params"]["_layer"] != "back":
+                continue
+            done.add(mv.id)
+            r = inspect(j["block"], j["params"], j["style"], W, H, j["duration"], j.get("images"))
+            if r["error"]:
+                out.append(Issue("P0", mv.start, f"{mv.id} ({mv.block}): pagina nu se desenează: {r['error'][:120]}",
+                                 "verifică parametrii blocului (motion_preview)"))
+            for fam in r["fonts"]:
+                out.append(Issue("P0", mv.start, f"{mv.id} ({mv.block}): fontul „{fam}” nu s-a încărcat",
+                                 "textul iese cu fontul de rezervă: alt stil sau fontul în vedit/fonts"))
+            for why, text, ts in r["cut"][:3]:
+                where = "marginea cadrului" if why == "edge" else "caseta lui"
+                out.append(Issue("P1", mv.start + ts[0], f"{mv.id} ({mv.block}): textul „{text}” e tăiat de {where} "
+                                 f"în {len(ts)} momente", "text mai scurt, size mai mic sau altă poziție"))
+        return out
 
     def color_check(self, at: float = -1, path: str | None = None) -> str:
         """Citește un cadru ca pe scopurile unui colorist (skill color-theory): pielea față de linia ei, cadranele

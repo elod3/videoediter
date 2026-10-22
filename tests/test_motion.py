@@ -205,3 +205,27 @@ def test_blocks_draw_the_same_frame_in_any_order():
         if worst > 64:  # zgomotul de rasterizare (text cu blur și umbră) stă sub ~52; un element schimbat trece de 100
             bad[block] = round(worst)
     assert not bad, f"blocuri care depind de ordinea cadrelor: {bad}"
+
+
+@needs_chrome
+def test_inspect_finds_cut_text_and_reel_check_reports_it(vhome, talking_video, monkeypatch):
+    from vedit.motion import engine
+    from vedit.motion.engine import inspect
+
+    style = mo.resolve_style("iman", {"accent": "#E8B04B"})
+    ok = inspect("headline", {"text": "Patruzeci de clienți"}, style, 360, 640, 3)
+    assert ok == {"cut": [], "fonts": [], "error": ""}
+    long = "Antidisestablishmentarianismului" * 2        # peste validare: doar ca să vedem că verificarea prinde
+    r = inspect("lower_third", {"name": long}, style, 360, 640, 3)
+    assert r["cut"] and r["cut"][0][0] == "edge" and len(r["cut"][0][2]) >= 2
+
+    p = Project("cut")
+    p.add_asset(talking_video, "a0")
+    p.add_clip("a0", 0, 6)
+    p.set_format("9:16")
+    p.motion_add("lower_third", 1.0, 4.0, {"name": "Ana Pop"})
+    assert "tăiat" not in p.reel_check()
+    monkeypatch.setattr(engine, "inspect", lambda *a, **k: {"cut": [("box", "Ana Pop", [1.0, 1.5])],
+                                                           "fonts": ["Fraunces"], "error": ""})
+    rep = p.reel_check()
+    assert "textul „Ana Pop” e tăiat de caseta lui" in rep and "fontul „Fraunces” nu s-a încărcat" in rep

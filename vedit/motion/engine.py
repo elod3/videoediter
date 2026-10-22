@@ -361,3 +361,70 @@ def still(block: str, params: dict, style: dict, width: int, height: int, durati
     finally:
         cdp.close()
         shutil.rmtree(page, ignore_errors=True)
+
+
+# textul pe care omul nu-l poate citi întreg: tăiat de marginea cadrului sau de caseta lui (overflow hidden / clip).
+# Ideea și regula (o problemă abia când apare în cel puțin două cadre: o dată poate fi text care intră) vin din
+# `openfilm look` (github.com/openfilm/openfilm, MIT); codul e scris pentru paginile vedit.
+_CUT_TEXT = r"""(() => {
+  const W = innerWidth, H = innerHeight, out = [];
+  const shows = (el) => { for (let e = el; e; e = e.parentElement) { const cs = getComputedStyle(e);
+    if (cs.visibility === 'hidden' || cs.display === 'none' || Number(cs.opacity) < 0.05) return false; } return true; };
+  const partly = (r, b) => { const inside = Math.max(0, Math.min(r.right, b.right) - Math.max(r.left, b.left)) *
+      Math.max(0, Math.min(r.bottom, b.bottom) - Math.max(r.top, b.top));
+    return inside > 0 && (r.left < b.left - 2 || r.right > b.right + 2 || r.top < b.top - 2 || r.bottom > b.bottom + 2); };
+  const walk = document.createTreeWalker(document.getElementById('stage') || document.body, NodeFilter.SHOW_TEXT);
+  const seen = new Set();
+  for (let n = walk.nextNode(); n && out.length < 30; n = walk.nextNode()) {
+    const el = n.parentElement;
+    if (!el || seen.has(el) || !n.textContent.trim()) continue;
+    seen.add(el);
+    const rg = document.createRange(); rg.selectNodeContents(n);
+    const r = rg.getBoundingClientRect();
+    if (!(r.width > 1 && r.height > 1) || !shows(el)) continue;
+    const text = n.textContent.trim().slice(0, 40);
+    if (partly(r, { left: 0, top: 0, right: W, bottom: H })) { out.push(['edge', text]); continue; }
+    for (let a = el.parentElement; a && a.id !== 'stage' && a !== document.body; a = a.parentElement) {
+      const cs = getComputedStyle(a);
+      if (!/hidden|clip/.test(cs.overflowX + cs.overflowY)) continue;
+      if (partly(r, a.getBoundingClientRect())) out.push(['box', text]);
+      break;
+    }
+  }
+  const fonts = [...(document.fonts || [])].filter((f) => f.status === 'error').map((f) => f.family);
+  return JSON.stringify({ cut: out, fonts: [...new Set(fonts)], error: window.__vedit_error || '' });
+})()"""
+
+
+def inspect(block: str, params: dict, style: dict, width: int, height: int, duration: float,
+            images: dict[str, str] | None = None, samples: int = 8) -> dict:
+    """Problemele unui bloc pe care o captură nu le spune: text tăiat (în ≥ 2 din `samples` momente), fonturi care
+    nu s-au încărcat, eroare în pagină. {"cut": [(motiv, text, [t...])], "fonts": [...], "error": str}."""
+    if block.startswith("ae_"):
+        return {"cut": [], "fonts": [], "error": ""}
+    page = page_for(block, params, style, width, height, duration, images or {})
+    cdp = _Pipe(width, height)
+    cut: dict[tuple[str, str], list[float]] = {}
+    fonts: set[str] = set()
+    error = ""
+    try:
+        cdp.open((page / "index.html").as_uri(), width, height)
+        try:
+            _wait_ready(cdp, block)
+        except MotionError as e:
+            return {"cut": [], "fonts": [], "error": str(e)}
+        # momentele de după intrare și dinaintea ieșirii: acolo textul trebuie să fie întreg
+        times = [round(duration * (0.15 + 0.7 * i / max(samples - 1, 1)), 3) for i in range(samples)]
+        for t in times:
+            cdp.eval(f"window.__vedit.seek({t:.6f})")
+            r = json.loads(cdp.eval(_CUT_TEXT))
+            for why, text in r["cut"]:
+                ts = cut.setdefault((why, text), [])
+                if t not in ts:
+                    ts.append(t)
+            fonts.update(r["fonts"])
+            error = error or r["error"]
+    finally:
+        cdp.close()
+        shutil.rmtree(page, ignore_errors=True)
+    return {"cut": [(w, t, ts) for (w, t), ts in cut.items() if len(ts) >= 2], "fonts": sorted(fonts), "error": error}
