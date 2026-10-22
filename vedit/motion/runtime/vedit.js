@@ -21,6 +21,14 @@
   try {
     var D = JSON.parse(document.getElementById("vedit-data").textContent);
     var P = D.params || {}, S = D.style || {}, W = D.width, H = D.height, DUR = D.duration;
+    // protocolul OpenFilm (github.com/openfilm/openfilm, SPEC.md §2): blocul e și o pagină de film, deschisă în
+    // OpenFilm Studio de pachetul `openfilm_export` (vedit/openfilm.py). frame(t) = același seek ca la randare.
+    var filmReady;
+    window.film = {
+      duration: DUR,
+      ready: new Promise(function (r) { filmReady = r; }),
+      frame: function (t) { window.__vedit.seek(t); }
+    };
     // 1u = 1% din latura mică; pe vertical +20%, ca textul să se citească pe telefon (acolo cadrul e îngust)
     var u = Math.min(W, H) / 100 * (H > W ? 1.2 : 1);
     var root = document.documentElement.style;
@@ -267,7 +275,8 @@
           return true;
         };
         window.__vedit.ready = true;
-      } catch (e) { window.__vedit_error = String(e && e.stack || e); }
+        filmReady();
+      } catch (e) { window.__vedit_error = String(e && e.stack || e); filmReady(); }
     };
     // fonturile se încarcă leneș (abia când sunt folosite): blocul și-ar măsura textul cu fontul de rezervă.
     // Le cerem pe toate ale stilului înainte de build, ca V.fit și măsurătorile să vadă fontul real.

@@ -1469,6 +1469,12 @@ class Project(EditOps):
 
         return handoff.build(self, name)
 
+    def openfilm(self, name: str = "openfilm") -> dict:
+        """Montajul ca film OpenFilm, pentru finisat de mână în OpenFilm Studio (vedit/openfilm.py)."""
+        from . import openfilm
+
+        return openfilm.build(self, name)
+
     def captions_export(self, fmt: str = "srt") -> dict:
         from .captions import to_subs
 

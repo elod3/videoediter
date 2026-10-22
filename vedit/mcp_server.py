@@ -1133,6 +1133,16 @@ def handoff_export(project: str, name: str = "handoff") -> str:
 
 
 @tool
+def openfilm_export(project: str, name: str = "openfilm") -> str:
+    """Montajul ca film OpenFilm (renders/<name>/film.html), pentru finisat de mână în OpenFilm Studio (gratuit, MIT):
+    blocurile de text sunt PAGINI editabile (le muți, le scalezi, le rescrii textul), V1 = clipurile randate,
+    subtitrările = WebVTT editabile, muzica și efectele pe piste separate. Se deschide cu
+    `npx -y openfilm@latest open <cale>`. Spune ce nu trece (ducking, aspectul subtitrărilor ASS, motion blur) și
+    problemele găsite de cititorul OpenFilm (trebuie să fie zero)."""
+    return json.dumps(Project(project).openfilm(name), ensure_ascii=False)
+
+
+@tool
 def export_preset(project: str, platform: str, fmt: str = "") -> str:
     """Livrare pe platformă: setează formatul, fps și loudness (-14 LUFS), randează final ca `<platform>.mp4`
     și rulează QA. platform: tiktok, reels, shorts (9:16), youtube, x (16:9), instagram_feed (4:5), linkedin (1:1).
