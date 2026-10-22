@@ -31,6 +31,7 @@ function build(V) {
     return s.join(",");
   };
   V.text(val, fmt(P.value));
+  V.fit(num, V.W * 0.82, 0, 14);   // „1.000.000” pe vertical: cifra se micșorează până încape (prinsă de engine.inspect)
   var w = val.getBoundingClientRect().width;
   val.style.display = "inline-block"; val.style.minWidth = w + "px";  // lățime fixă: cifrele nu „dansează”
   var rule = V.el("div", "", card); rule.id = "rule";
@@ -41,7 +42,7 @@ function build(V) {
   var o = { v: P.from || 0 };
   V.tl.fromTo(card, { opacity: 0, scale: .94, filter: "blur(" + V.blur + "px)" }, { opacity: 1, scale: 1, filter: "blur(0px)", duration: .6 }, 0);
   var countDur = Math.min(1.6, Math.max(0.8, V.DUR * 0.45));
-  V.tl.to(o, { v: P.value, duration: countDur, ease: "power3.out", onUpdate: function () { V.text(val, fmt(o.v)); } }, 0.15);
+  V.tl.fromTo(o, { v: o.v }, { v: P.value, duration: countDur, ease: "power3.out", onUpdate: function () { V.text(val, fmt(o.v)); } }, 0.15);
   [pre, suf].forEach(function (x) { if (x) V.reveal(x, 0.25, { y: V.u * .6 }); });
   V.tl.fromTo(rule, { scaleX: 0 }, { scaleX: 1, duration: .7 }, 0.35);
   if (label) V.reveal(label, 0.45, { y: V.u });
