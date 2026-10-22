@@ -126,3 +126,16 @@ def test_client_data_is_off_limits_in_jobs(vhome, talking_video, monkeypatch):
     finally:
         guard.reset_budgets()
     assert json.loads((Project("job").dir / "reviews.json").read_text())[0]["n"] == 1
+
+
+def test_reel_check_flags_captions_that_repeat_a_text_block(vhome, talking_video):
+    """Subtitrarea care repetă cuvintele unui bloc din față („FORWARD” sub „one foot forward”) e P1, cu reparația
+    captions_suspend; după ea regula tace."""
+    p = _talk("dup", talking_video)
+    p.captions("a0", "bold_center")
+    p.motion_add("kinetic", 2.0, 4.0, {"text": "cuvânt2 cuvânt3"})
+    out = reelcheck.check(p.tl)
+    hit = [i for i in out if "repetă textul" in i.what]
+    assert hit and hit[0].level == "P1" and "captions_suspend(start=2.00, end=4.00)" in hit[0].fix
+    assert "subtitrări" in m.captions_suspend("dup", 2.0, 4.0)
+    assert not [i for i in reelcheck.check(Project("dup").tl) if "repetă textul" in i.what]

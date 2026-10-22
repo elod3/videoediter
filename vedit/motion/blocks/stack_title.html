@@ -68,6 +68,12 @@ function build(V) {
   }
   var bottom = P.bottom ? V.text(V.el("div", "free-muted", box), P.bottom) : null;
   layout();
+  if (acc) {  // scrisul de mână e împins spre stânga și rotit: când cuvântul umple lățimea, ar ieși din cadru
+    var ar = acc.getBoundingClientRect(), dx = 0;
+    if (ar.left < V.W * 0.03) dx = V.W * 0.03 - ar.left;
+    else if (ar.right > V.W * 0.97) dx = V.W * 0.97 - ar.right;
+    if (dx) acc.style.marginLeft = (parseFloat(acc.style.marginLeft) || 0) + dx + "px";
+  }
   if (bottom) bottom.id = "bottom";
   if (top) {  // rândul mic ~1/6 din cuvânt; dacă nu încape (măsurat pe cuvinte, nu pe cutie), se micșorează
     var tfs = Math.max(fs * 0.17, 4.4 * V.u);

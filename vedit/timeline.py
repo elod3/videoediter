@@ -499,6 +499,7 @@ class Timeline(BaseModel):
     motion: list[Motion] = []      # blocuri de motion HTML + GSAP (vedit/motion)
     motion_style: str = "iman"     # pachetul de stil implicit al blocurilor
     motion_palette: dict[str, str] = {}  # culori derivate din filmare (accent, dark, light), vezi motion.palette
+    language: str = ""             # limba vorbită (din transcriere, la captions): cum se scriu cifrele în blocuri
     motion_blur: int = 0           # motion blur pe blocurile HTML: cadre intermediare pe cadru (0 = fără; 8 = ca OpenFilm)
     sfx: list[Sfx] = []            # efecte sonore
     beat_fx: list[BeatFx] = []     # pulsuri pe beat (flash / punch / rgb) peste montaj

@@ -16,9 +16,7 @@ function build(V) {
   var last = vals[n - 1];
   var big = V.el("div", "display num", wrap); big.id = "big";
   var fmt = function (x) {
-    var s = (Math.round(x * 10) / 10).toFixed(Number.isInteger(last) ? 0 : 1).split(".");
-    s[0] = s[0].replace(/\B(?=(\d{3})+(?!\d))/g, ".");
-    return (P.prefix || "") + s.join(",") + (P.suffix || "");
+    return (P.prefix || "") + V.num(Math.round(x * 10) / 10, Number.isInteger(last) ? 0 : 1) + (P.suffix || "");
   };
   V.text(big, fmt(last));
   var Wd = 1000, Hd = V.vertical ? 620 : 380;

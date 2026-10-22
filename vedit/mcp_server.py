@@ -883,6 +883,15 @@ def transcript_fix(project: str, asset: str, fixes: str) -> str:
 
 
 @tool
+def captions_suspend(project: str, start: float, end: float) -> str:
+    """Ascunde subtitrările în [start, end) (secunde de montaj) cât stă pe ecran un text mare care spune același
+    lucru (kinetic, list, stat, headline, hook): două straturi cu aceleași cuvinte arată a șablon. Subtitrările de
+    la margini se scurtează, nu dispar."""
+    n = Project(project).captions_suspend(start, end)
+    return f"{n} subtitrări ascunse sau scurtate în {start:.2f}-{end:.2f}s"
+
+
+@tool
 def captions_list(project: str) -> str:
     """Subtitrările din montaj cu index și timp: `3 [4.20-5.80] text`. Pentru captions_text."""
     return guard.untrusted(Project(project).captions_list(), "subtitrări (text din transcript)")

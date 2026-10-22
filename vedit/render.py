@@ -419,6 +419,8 @@ def motion_frames(tl: Timeline, assets: dict[str, MediaInfo], W: int, H: int, jo
             base["_dodge"] = True   # se mută singur de pe față și de pe subtitrări (runtime/vedit.js: dodgeFace)
         if any(c.start < mv.end and c.end > mv.start for c in tl.captions):  # unde stau subtitrările cât ține blocul
             base["_caps"] = tl.caption_y or (0.68 if H > W else 0.8)
+        if tl.language and tl.language != "ro":
+            base["_lang"] = tl.language   # 1,000,000 în engleză, 1.000.000 în română (V.num)
         if tl.motion_blur > 1 and not mv.block.startswith("ae_"):
             base["_blur"] = tl.motion_blur   # intră în cheia de cache; engine.render_many face media pe obturator
         for layer in motion_layers(mv):

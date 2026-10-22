@@ -25,11 +25,7 @@ function build(V) {
   var val = V.el("span", "", num);
   var suf = P.suffix ? V.text(V.el("span", "aff", num), P.suffix) : null;
   var dec = Math.max(0, Math.min(3, P.decimals || 0));
-  var fmt = function (x) {
-    var s = Number(x).toFixed(dec).split(".");
-    s[0] = s[0].replace(/\B(?=(\d{3})+(?!\d))/g, ".");  // 12.500 (cum scriem în română)
-    return s.join(",");
-  };
+  var fmt = function (x) { return V.num(x, dec); };  // 12.500 în română, 12,500 în engleză
   V.text(val, fmt(P.value));
   V.fit(num, V.W * 0.82, 0, 14);   // „1.000.000” pe vertical: cifra se micșorează până încape (prinsă de engine.inspect)
   var w = val.getBoundingClientRect().width;

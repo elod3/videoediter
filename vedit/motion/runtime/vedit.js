@@ -166,6 +166,13 @@
       },
       onTrack: null,
       // potrivește textul în cutie: micșorează până încape (fără tăieturi pe margini)
+      // cifrele în limba clipului: 12.500,5 (română, implicit) sau 12,500.5 (engleză și restul, P._lang)
+      num: function (x, dec) {
+        var en = P._lang && P._lang !== "ro";
+        var s = Number(x).toFixed(dec || 0).split(".");
+        s[0] = s[0].replace(/\B(?=(\d{3})+(?!\d))/g, en ? "," : ".");
+        return s.join(en ? "." : ",");
+      },
       fit: function (e, maxW, maxH, minPx) {
         var fs = parseFloat(getComputedStyle(e).fontSize);
         var guard = 60;

@@ -3,6 +3,7 @@ pe imagine). Fiecare problemă are gravitate (P0 = nu predai, P1 = refaci zona, 
 Fără LLM: reguli deterministe, ca agentul să se corecteze singur înainte să predea."""
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from itertools import pairwise
 
@@ -112,6 +113,24 @@ def check(tl: Timeline, sources: dict | None = None, accounts: dict | None = Non
     if reel and tl.brand.intro:
         out.append(Issue("P1", 0.0, f"intro de brand ({tl.brand.intro_dur:.1f} s) înaintea hook-ului",
                          "scoate intro-ul pe reels: brand_intro_outro(intro=''); logo mic sau outro"))
+
+    # 0b. subtitrarea repetă textul unui bloc din față („FORWARD” sub „one foot forward”): două straturi cu
+    #     aceleași cuvinte; editorii lui Iman ascund subtitrarea cât stă textul mare (skill reels-pro)
+    for mv in tl.motion:
+        if mv.behind:
+            continue
+        said = " ".join(str(mv.params.get(k, "")) for k in ("text", "word", "label", "title", "top"))
+        items = mv.params.get("items")
+        if isinstance(items, list):
+            said += " " + " ".join(map(str, items))
+        mine = {w for w in re.findall(r"\w+", said.lower()) if len(w) > 2}
+        if not mine:
+            continue
+        dup = [c for c in tl.captions if c.start < mv.end - 0.1 and c.end > mv.start + 0.1
+               and mine & {w for w in re.findall(r"\w+", c.text.lower()) if len(w) > 2}]
+        if dup:
+            out.append(Issue("P1", mv.start, f"subtitrarea repetă textul lui {mv.id} ({mv.block}): „{dup[0].text[:30]}”",
+                             f"captions_suspend(start={mv.start:.2f}, end={mv.end:.2f}) cât stă blocul"))
 
     # 1. doar subtitrări: zero grafică pe un reel
     if reel and tl.captions and not tl.motion and not tl.graphics and not tl.broll and dur > 8:

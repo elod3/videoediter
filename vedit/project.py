@@ -1213,6 +1213,8 @@ class Project(EditOps):
             raise ValueError("speaker_colors are nevoie de diarizare: rulează întâi diarize")
         with self.edit() as tl:
             n = build_captions(tl, aid, tr, style, speaker_colors)
+            if tr.language:
+                tl.language = tr.language
         return f"{n} captions, stil {style}. Stiluri: {', '.join(STYLES)}"
 
     def captions_suspend(self, start: float, end: float) -> int:

@@ -255,3 +255,23 @@ def test_motion_blur_averages_the_shutter_without_dark_halo(tmp_path):
     assert soft(b).sum() > soft(s).sum()                    # blur-ul lățește marginile
     # pe alfa simplu, media cu pixelii transparenți (negri) ar închide marginile; pe premultiplicat rămân ca textul
     assert b[soft(b)][:, :3].mean() > 0.8 * s[soft(s)][:, :3].mean()
+
+
+@needs_chrome
+def test_numbers_follow_the_spoken_language():
+    from vedit.motion import engine
+
+    style = mo.resolve_style("iman", {"accent": "#E8B04B"})
+    out = {}
+    for lang in ("", "en"):
+        p = {"value": 1250000, "prefix": "$", **({"_lang": lang} if lang else {})}
+        page = engine.page_for("stat", p, style, 270, 480, 2.0, {})
+        cdp = engine._Pipe(270, 480)
+        try:
+            cdp.open((page / "index.html").as_uri(), 270, 480)
+            engine._wait_ready(cdp, "stat")
+            cdp.eval("window.__vedit.seek(1.9)")
+            out[lang] = cdp.eval("document.getElementById('num').textContent")
+        finally:
+            cdp.close()
+    assert out == {"": "$1.250.000", "en": "$1,250,000"}

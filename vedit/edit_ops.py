@@ -1190,9 +1190,10 @@ class EditOps:
         out, done = [], set()
         W, H = (tl.width // 2, tl.height // 2) if max(tl.width, tl.height) > 1280 else (tl.width, tl.height)
         for mv, j in zip(owners, jobs):
-            if mv.id in done or j["block"].startswith("ae_") or "_layer" in j["params"] and j["params"]["_layer"] != "back":
+            layer = j["params"].get("_layer", "all")
+            if (mv.id, layer) in done or j["block"].startswith("ae_"):
                 continue
-            done.add(mv.id)
+            done.add((mv.id, layer))   # ambele straturi: scrisul de mână din fața persoanei e doar pe „front”
             r = inspect(j["block"], j["params"], j["style"], W, H, j["duration"], j.get("images"))
             if r["error"]:
                 out.append(Issue("P0", mv.start, f"{mv.id} ({mv.block}): pagina nu se desenează: {r['error'][:120]}",
