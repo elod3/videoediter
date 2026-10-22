@@ -37,3 +37,22 @@ SKILL.md vin din analiza cadru cu cadru a referințelor (`breakdown-*.md`); surs
   clipul descărcat.
 - Nicio sursă solidă despre „ce îi separă pe editorii lui Iman Gadzhi de slop” dincolo de analiza clipurilor: concluziile
   (puține elemente, contrast de registre, sunet pe lovitură, culoare per scenă) sunt din observație, nu citate.
+
+## Ce pun editorii lui Iman pe ecran (măsurat, 22 oct 2026)
+
+7 clipuri Iman Gadzhi (câte 4 min), vocea separată cu Demucs și transcrisă (faster-whisper), textul de pe ecran
+citit cu tesseract la fiecare 0,5 s și potrivit cu cuvintele rostite în ±3 s. Un clip (WO-Gl6-6gLE) are subtitrări
+pe tot și a fost scos. Rămân 69 de texte pe ecran în 6 clipuri.
+
+| ce | rezultat |
+|---|---|
+| cuvinte rostite pe ecran | 14% în total; **28%** din cuvintele cu sens urmate de o pauză > 0,25 s, față de 14% fără pauză |
+| lungimea cuvântului | nu prezice (13-18% pe toate lungimile) |
+| cuvintele temei (repetate de 5+ ori) | 17% față de 15% |
+| mărimea textului | 22% un cuvânt, 39% 2-4 cuvinte, 39% 5+ (fraze, enumerări) |
+| cât stă pe ecran | mediana 3,5 s (quartile 1,7-6,7) |
+| când apare | mediana +1,0 s după primul cuvânt rostit din el (quartile 0-2,9) |
+| alegerea `reel_plan` (un cuvânt pe fereastră de 6 s, doar unde editorii au pus text) | scorul vechi (după lungime) 25%, cel nou 33%; pe 8 s: 21% → 32% |
+
+Limite: OCR-ul greșește pe fundalurile lor grafice (potrivește „in”, „and” cu zgomot), eșantionul e mic (84 de
+ferestre). Câștigul e real, dar modest: `reel_plan` rămâne schelet, nu decizie.

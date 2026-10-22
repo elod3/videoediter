@@ -471,3 +471,19 @@ def test_reel_plan_from_transcript(vhome, talking_video):
     plan = p.reel_plan()
     assert "day_counter" in plan and '"to": 3' in plan and "stack_title" in plan
     assert "Videoclipuri" in plan or "VIDEOCLIPURI" in plan
+
+
+def test_reel_plan_picks_like_an_editor():
+    """Pauza de după contează, mărcile de discurs nu, iar același cuvânt a doua oară trece pe determinant
+    (măsurat pe ce pun editorii lui Iman pe ecran, skill reels-pro)."""
+    from vedit import reelplan
+
+    def w(seq):  # (text, start) → (text, start, end, id), cu pauza dată de următorul start
+        return [(t, a, a + 0.3, f"a0:w{k}") for k, (t, a) in enumerate(seq)]
+
+    words = w([("Momentum,", 0.0), ("in", 0.6), ("my", 0.7), ("opinion,", 0.8), ("is", 1.6), ("powerful.", 1.8),
+               ("You", 4.0), ("have", 4.2), ("stoner", 4.4), ("friends.", 4.7), ("You", 7.0), ("have", 7.2),
+               ("gamer", 7.4), ("friends.", 7.7), ("Okay", 10.0)])
+    hits = [h.word for h in reelplan.pick(words, 11.0, max_hits=4, min_gap=2.0)]
+    assert "opinion," not in hits and "Okay" not in hits
+    assert "stoner" in hits and "gamer" in hits and "friends." not in hits

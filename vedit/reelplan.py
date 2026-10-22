@@ -16,6 +16,12 @@ those you your we our they their he she his her i me my do does did not no yes j
 tine mine sine noi voi ei apoi acum aici atunci doar chiar deja încă mult puțin tot toate toți fiecare nimic ceva
 cineva altceva complet foarte prea atât cât cum așa then now here there only even already still much all every
 """.split())
+# mărci de discurs: vorbitorul face pauză după ele („in my opinion,”, „I always say,”), dar nu sunt ideea frazei
+FILLER = set("""
+say said says opinion think know mean guess basically actually literally honestly right okay ok like well anyway
+course sure obviously probably maybe kind sort thing things stuff guys listen look see life way lot
+zic zis părerea cred știi adică practic deci gen bine păi oricum sigur poate fel chestie chestii lucru lucruri
+""".split())
 NUM = re.compile(r"\d")
 TIME_UNITS = {"zile", "zi", "days", "day", "săptămâni", "weeks", "luni", "months", "ani", "years", "ore", "hours"}
 
@@ -52,30 +58,54 @@ def words_on_timeline(tl, transcripts: dict) -> list[tuple[str, float, float, st
 
 def pick(words: list[tuple[str, float, float, str]], duration: float, max_hits: int = 6,
          min_gap: float = 2.0) -> list[Hit]:
+    """Cuvintele-lovitură. Ponderile vin din ce pun editorii lui Iman pe ecran (OCR pe 6 clipuri, 84 de ferestre,
+    oct. 2026, skill reels-pro): un cuvânt urmat de o pauză ajunge pe ecran de 2x mai des (28% vs 14%); lungimea
+    cuvântului aproape nu contează; ce intră sunt fraze nominale („upfront capital”), enumerări („no resources, no
+    money”) și cuvântul temei. Scorul ăsta nimerește cuvântul lor în 33% din ferestre, cel vechi (după lungime) în 25%."""
+    from collections import Counter
+
+    counts = Counter(_clean(w[0]) for w in words)
+    content = [bool(_clean(w[0])) and _clean(w[0]) not in STOP for w in words]
     scored = []
     for i, (txt, a, b, _id) in enumerate(words):
         cw = _clean(txt)
-        if not cw or cw in STOP:
+        if not content[i] or cw in FILLER:
             continue
         sc = 0.0
         if NUM.search(cw):
             sc += 5.0                                      # cifrele sunt dovezi: aproape mereu lovitură
-        sc += min(len(cw), 12) / 3                         # cuvintele lungi poartă sensul
+        sc += min(len(cw), 9) / 6                          # lungimea: puțin (măsurat, nu prezice)
         nxt = words[i + 1][1] if i + 1 < len(words) else duration
-        if nxt - b > 0.25:
-            sc += 0.8                                      # pauza de după: vorbitorul apasă pe cuvânt
-        if txt.rstrip()[-1:] in ".!?":
-            sc += 0.3
+        pause = nxt - b
+        sc += 2.0 * (pause > 0.25) + 1.0 * (pause > 0.5)   # pauza de după: vorbitorul apasă pe cuvânt / își încheie ideea
+        if txt.rstrip()[-1:] in ".!?,":
+            sc += 0.6
+        if (i and content[i - 1]) or (i + 1 < len(words) and content[i + 1]):
+            sc += 0.8                                      # într-o frază nominală („negative momentum”)
+        if i and _clean(words[i - 1][0]) in ("no", "not", "never", "nu", "fără", "niciodată"):
+            sc += 1.0                                      # enumerare / negație apăsată
+        sc += 0.4 * min(counts[cw], 6) / 3                 # cuvântul temei, repetat
         if a < 2.5:
             sc += 1.5                                      # hook-ul
         if cw.isupper() or txt[:1].isupper() and i and words[i - 1][0][-1:] not in ".!?":
             sc += 0.4                                      # nume propriu în mijlocul frazei
+        if counts[cw] >= 2 and i and content[i - 1] and _clean(words[i - 1][0]) not in FILLER:
+            i -= 1                                         # „stoner friends”, „gamer friends”: lovitura e pe ce diferă
         scored.append((sc, i))
-    score = {i: sc for sc, i in scored}
+    score: dict[int, float] = {}
+    for sc, i in scored:
+        score[i] = max(sc, score.get(i, sc))
     chosen: list[int] = []
     for sc, i in sorted(scored, reverse=True):
+        if _clean(words[i][0]) in {_clean(words[j][0]) for j in chosen}:
+            # același cuvânt a doua oară („stoner friends”, „gamer friends”): lovitura e pe ce diferă, determinantul
+            if i and content[i - 1] and _clean(words[i - 1][0]) not in FILLER:
+                i = i - 1
+            else:
+                continue
+            score[i] = sc
         a = words[i][1]
-        if all(abs(a - words[j][1]) >= min_gap for j in chosen):
+        if i not in chosen and all(abs(a - words[j][1]) >= min_gap for j in chosen):
             chosen.append(i)
         if len(chosen) >= max_hits:
             break

@@ -34,6 +34,14 @@ Ritmul vine din ce spune omul și din tăieturi, nu din câte efecte diferite î
 1. `reel_plan` (după tăieturi): îți dă 3-6 cuvinte-lovitură din transcript, la ~2 s una de alta, cu blocul propus
    pentru fiecare, gata de dat la `motion_add`. E scheletul: citește `transcript_get` și schimbă ce nu e ideea
    frazei (rezultat, cifră, „stop”, „nimeni”, numele ofertei). Restul textului nu primește grafică.
+   Ce pun editorii lui Iman pe ecran (OCR pe 6 clipuri, oct. 2026; `references/surse.md`):
+   - cuvântul **după care vorbitorul face pauză** (de 2x mai des decât restul);
+   - **fraze nominale scurte** („upfront capital”, „never disrespect momentum”) și **enumerări** („no resources,
+     no connection, no money”);
+   - la un substantiv repetat, **ce diferă**: „STONER / GAMER / GOSSIP friends”, nu „friends” de trei ori;
+   - textul apare **odată cu primul cuvânt** din el sau la cel mult ~1 s după; stă ~3,5 s (de obicei 1,7-6,7 s);
+   - **niciodată** mărcile de discurs („in my opinion”, „I always say”, „you know”), deși au pauză după ele.
+   `reel_plan` le aplică pe toate; tu verifici sensul.
 2. Împarte clipul în **scene de 1,8-3 s** (o idee fiecare). Fiecare scenă are: un cuvânt uriaș SAU un obiect-card,
    nu amândouă la același volum.
 3. `motion_style(style="reel", palette="auto")` pentru reels cu vorbitor (League Gothic condensat pentru cuvântul
