@@ -5,7 +5,8 @@
 > **Toate funcțiile:** [docs/FUNCTII.md](docs/FUNCTII.md).
 > **Postare pe conturile clienților:** [docs/PUBLICARE.md](docs/PUBLICARE.md).
 
-Motorul din spatele unui SaaS de tip „dai clipurile, AI-ul editează”. Trei piese:
+Motorul agenției noastre de editare video: îl folosim noi (Claude Code, agenții de pe VPS) ca să livrăm
+montaje clienților. Site-ul de mai jos merge, dar nu mai e direcția principală. Trei piese:
 
 1. **Toolkit (`vedit/`)**: server MCP cu 77 de tool-uri. Agentul modifică un *timeline declarativ*,
    iar randarea ffmpeg e deterministă. Merge cu Claude Code, Hermes Agent sau orice agent cu MCP.
