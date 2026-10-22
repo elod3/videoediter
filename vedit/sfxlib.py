@@ -26,6 +26,8 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
+from .mixcheck import PHONE_MIN
+
 SOURCES = Path(__file__).with_name("sfx_sources.json")
 AUDIO_EXT = (".wav", ".mp3", ".ogg", ".flac", ".m4a", ".aif", ".aiff")
 
@@ -36,6 +38,7 @@ SHAPE = {
     "impact": ("onset", 1.6), "bass_drop": ("onset", 2.2), "pop": ("onset", 0.35), "click": ("onset", 0.25),
     "ding": ("onset", 1.2), "camera": ("onset", 0.9), "glitch": ("onset", 0.6), "error": ("onset", 0.8),
 }
+HIT_LATE = 0.12   # la efectele „onset” (impact, pop, ding...), vârful mai târziu de atât față de început = desincronizat
 LOUD_DB = -16.0   # RMS-ul celei mai tari ferestre de 100 ms, la fel pentru toate: tipul își pune singur nivelul la mix
 # cuvinte din numele fișierelor, pentru `import` (pachete străine)
 KEYWORDS = [
@@ -75,10 +78,41 @@ def pick(kind: str, at: float) -> Path | None:
     items = [x for x in items if (root / x["file"]).exists()]
     if not items:
         return None
+    # întâi ce se aude pe telefon (peste ~300 Hz; un whoosh doar de bas nu există acolo, vezi mixcheck), apoi
+    # sursa cea mai bună dintre ele
+    items = [x for x in items if x.get("phone", 1.0) >= PHONE_MIN] or items
     best = max(x.get("q", 1) for x in items)
     items = [x for x in items if x.get("q", 1) == best]
     i = int(hashlib.sha1(f"{kind}:{round(at, 2)}".encode()).hexdigest(), 16) % len(items)
     return root / items[i]["file"]
+
+
+def audit(root: Path | None = None) -> dict[str, int]:
+    """Biblioteca existentă adusă la regulile noi: efectele „onset” cu lovitura târzie se taie pe lovitură, iar
+    fiecare intrare primește `peak` și `phone` (pentru `pick`). Întoarce câte fișiere s-au tăiat, pe tip."""
+    from .sfx import SR, write_wav
+
+    root = root or lib_dir()
+    idx = index(root)
+    fixed: dict[str, int] = {}
+    for kind, items in idx.items():
+        for it in items:
+            f = root / it["file"]
+            if not f.exists():
+                continue
+            if SHAPE.get(kind, ("",))[0] == "onset":
+                x = _decode(f)
+                p = _peak(x)
+                if p > HIT_LATE * SR:
+                    x = x[max(0, p - int(0.03 * SR)):]
+                    n = int(SR * 0.004)
+                    x[:n] *= __import__("numpy").linspace(0, 1, n)[:, None]
+                    write_wav(f, x)
+                    it["dur"] = round(len(x) / SR, 3)
+                    fixed[kind] = fixed.get(kind, 0) + 1
+            it.update(_measure(f))
+    _save_index(root, idx)
+    return fixed
 
 
 def kinds_available() -> dict[str, int]:
@@ -97,6 +131,24 @@ def _decode(path: Path):
     raw = subprocess.run([_ffmpeg(), "-hide_banner", "-loglevel", "error", "-i", str(path), "-f", "f32le", "-ac", "2",
                           "-ar", "48000", "-"], capture_output=True, check=True).stdout
     return np.frombuffer(raw, np.float32).reshape(-1, 2).copy()
+
+
+def _peak(x) -> int:
+    """Eșantionul cu cea mai mare energie (fereastră de 20 ms)."""
+    import numpy as np
+
+    from .sfx import SR
+
+    win = int(SR * 0.02)
+    return int(np.sqrt(np.convolve((x ** 2).mean(1), np.ones(win) / win, mode="same")).argmax())
+
+
+def _measure(path: Path) -> dict:
+    """Vârful și partea din energie care se aude pe un telefon (vezi mixcheck), pentru index și `pick`."""
+    from .mixcheck import analyze_sfx
+
+    i = analyze_sfx(_decode(path))
+    return {"peak": i.peak, "phone": round(i.phone, 3)}
 
 
 def prepare(src: Path, kind: str, dst: Path) -> float:
@@ -124,6 +176,11 @@ def prepare(src: Path, kind: str, dst: Path) -> float:
         if p - a < pre:  # sunetul începe mai târziu decât vrem: liniște înainte, ca vârful să stea pe loc
             x = np.vstack([np.zeros((pre - (p - a), 2), np.float32), x])
     else:
+        # lovitura trebuie să fie la început (efectul se pune pe cadrul loviturii): un „impact” cu un sweep de 1 s
+        # înainte lovea cu o secundă după imagine. Tot ce e înainte de lovitură se taie.
+        p = _peak(x)
+        if p > HIT_LATE * SR:
+            x = x[max(0, p - int(0.03 * SR)):]
         x = x[: int(shape[1] * SR)]
     fade_in, fade_out = int(SR * 0.004), int(SR * min(0.06, len(x) / SR / 4))
     if fade_in:
@@ -150,7 +207,8 @@ def _add(root: Path, idx: dict, src: Path, kind: str, name: str, source: str, li
         print(f"  sar peste {name}: {e}", file=sys.stderr)
         return False
     items = [x for x in idx.setdefault(kind, []) if x["file"] != rel]
-    items.append({"file": rel, "dur": dur, "source": source, "license": license_, "name": name, "q": q})
+    items.append({"file": rel, "dur": dur, "source": source, "license": license_, "name": name, "q": q,
+                  **_measure(root / rel)})
     idx[kind] = sorted(items, key=lambda x: x["file"])
     return True
 
@@ -307,11 +365,17 @@ def main(argv: list[str] | None = None) -> int:
     i.add_argument("folder")
     i.add_argument("--license", required=True, help="ex. „CC0”, „Sonniss GDC royalty-free”, „cumpărat de la X”")
     sub.add_parser("list")
+    sub.add_parser("audit", help="taie loviturile târzii și măsoară ce se aude pe telefon (biblioteca existentă)")
     a = ap.parse_args(argv)
     if a.cmd == "fetch":
         res = fetch(only=a.only)
     elif a.cmd == "import":
         res = import_dir(Path(a.folder).expanduser(), a.license)
+    elif a.cmd == "audit":
+        fixed = audit()
+        print("tăiate pe lovitură: " + (", ".join(f"{k} {n}" for k, n in sorted(fixed.items())) or "niciunul"))
+        res = {k: f"{len(v)} ({sum(x.get('phone', 1) >= PHONE_MIN for x in v)} se aud pe telefon)"
+               for k, v in index().items()}
     else:
         res = {k: len(v) for k, v in index().items()}
     print(f"\nBiblioteca ({lib_dir()}):")

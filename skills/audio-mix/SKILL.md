@@ -39,3 +39,5 @@ Nu depăși +12 dB (zgomotul de fond crește și el).
 ## Verificare
 
 `qa_check` raportează loudness și true peak. true_peak > -0.5 dB = problemă.
+`mix_check` (skill `sound-theory`) verifică efectele față de voce (mascare), de telefon și unele față de altele, plus
+nivelul muzicii față de stil.

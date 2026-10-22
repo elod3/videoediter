@@ -61,3 +61,12 @@ Măsurat pe ultimele 8 thumbnail-uri de la MrBeast, Alex Hormozi, Ali Abdaal, Ma
 
 Ce nu apare deloc: săgeți și cercuri roșii peste tot, mai mult de două culori de text, contur gros pe toate
 literele, emoji, gradient mov. La toți, fundalul e simplu sau încețoșat ca fața să fie primul lucru văzut.
+
+## Contrastul (skill `color-theory`, §8)
+
+Contrastul general și „colorfulness” nu aduc vizualizări (Hitfactor, 1,53 M clipuri, în cadrul aceluiași canal).
+Contează contrastul **local**: 94% din thumbnailurile canalelor mari cu o persoană o despart de fundal prin
+luminozitate (|ΔL*| > 10), claritate (fundal mai moale) sau saturație. Verifică varianta aleasă cu
+`color_check(project, path="renders/thumbs/<fișier>.png")`: raportul spune dacă subiectul se desparte și dacă pielea
+e pe linia ei. Datele complete: `color-theory/references/thumbnails-masurat.md`.
+

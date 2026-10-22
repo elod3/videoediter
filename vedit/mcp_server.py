@@ -24,7 +24,8 @@ INSTRUCTIONS = """vedit: editor video pentru agenți. Înainte de ORICE motion g
 graphic_add, titluri animate, cifre, kinetic typography, reels cu animații) citește ghidul: motion_guide("principles")
 (meseria: timing, curbe, coregrafie, compoziție, ce arată ieftin), apoi motion_guide("effectcraft") pentru blocurile
 ae_* (EffectCraft, nivel After Effects) și motion_guide("reels") la reels verticale cu vorbitor. Fiecare bloc se
-verifică pe cadre cu motion_preview înainte de render."""
+verifică pe cadre cu motion_preview înainte de render. Înainte de grading, look sau thumbnail: motion_guide("color")
+și color_check; înainte de sfx / muzică: motion_guide("sound") și, după sfx_auto, mix_check."""
 
 mcp = FastMCP("vedit", instructions=INSTRUCTIONS)
 
@@ -652,6 +653,8 @@ GUIDES = {  # motion_guide: skill-urile de motion, pentru orice agent (și cei f
     "api": "motion-effectcraft/references/api.md", "cookbook": "motion-effectcraft/references/cookbook.md",
     "effects": "motion-effectcraft/references/effects.md", "reels": "reels-pro/SKILL.md",
     "design": "motion-design/SKILL.md", "graphics": "motion-graphics/SKILL.md",
+    "color": "color-theory/SKILL.md", "sound": "sound-theory/SKILL.md",
+    "thumbs": "color-theory/references/thumbnails-masurat.md",
 }
 
 
@@ -660,7 +663,9 @@ def motion_guide(topic: str = "index", query: str = "") -> str:
     """Ghidurile de motion graphics (citește-le înainte de motion_add / ae_script): principles (meseria: timing,
     curbe, coregrafie, compoziție, slop), effectcraft (blocurile ae_*, nivel After Effects), api (biblioteca JSX),
     cookbook (cod verificat), effects (cele 307 efecte; query = filtru, ex. "glow"), reels (reels verticale),
-    design (stiluri și ce bloc pe ce moment), graphics (grafice ASS). topic="index" le listează."""
+    design (stiluri și ce bloc pe ce moment), graphics (grafice ASS), color (teoria culorii și a contrastului,
+    grading, pielea), sound (teoria sunetului: straturi, mascare, sincronizare, telefon), thumbs (contrastul în
+    thumbnailuri, măsurat). topic="index" le listează."""
     import os
     from pathlib import Path
 
@@ -1179,6 +1184,25 @@ def qa_check(project: str, path: str = "") -> str:
     if path:
         path = guard.check_path(path, home() / project)
     return Project(project).qa(path or None)
+
+
+@tool
+def color_check(project: str, at: float = -1, path: str = "") -> str:
+    """Citește un cadru ca pe scopurile unui colorist (skill color-theory): nuanța pielii față de linia pielii,
+    câte cadrane ale vectorscopului ocupă culoarea (separarea), ce e ars / strivit, cât se desparte subiectul de
+    fundal (luminozitate, claritate, saturație), cu ce să corectezi. at = secunda de montaj (-1 = mijlocul);
+    path = o imagine din proiect (ex. thumbnailul din renders/thumbs/)."""
+    if path:
+        path = guard.check_path(path, home() / project)
+    return Project(project).color_check(at, path or None)
+
+
+@tool
+def mix_check(project: str) -> str:
+    """Verifică mixul (skill sound-theory): efecte care cad pe începutul unui cuvânt (mascare), efecte fără energie
+    peste 300 Hz (nu se aud pe telefon), prea multe straturi deodată, densitatea față de tempo-ul look-ului,
+    același sunet de 3 ori la rând, muzica prea tare / fără ducking. Rulează după sfx_auto și music_set."""
+    return Project(project).mix_check()
 
 
 @tool

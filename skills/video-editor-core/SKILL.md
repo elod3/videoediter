@@ -24,11 +24,13 @@ randarea e deterministă. Starea stă pe server, în proiect — nu o ține în 
    2. tăieturi (`cut_silences` → `clean_speech` → `cut_words` / `keep_words`) → ordine (`clip_move`)
    3. viteză (`speed_set` / `speed_ramp` / `freeze_frame`) — schimbă durata, deci înainte de tot ce ține de timp
    4. `timeline_format` → camere (`multicam_auto` / `split_screen`) → `auto_reframe` → `auto_pacing` (social, un singur unghi)
-   5. `color_match` / `color_grade` → `clip_fx` (rar) → `transition_set` / `zoom_animate`
+   5. `color_auto` → `color_match` / `color_grade` (skill `color-theory`; `color_check` pe un cadru cu fața) → `clip_fx` (rar)
+      → `transition_set` / `zoom_animate`
    6. B-roll pe V2 (skill `broll-and-beats`) → `captions_add` (DOAR după ce tăieturile și vitezele sunt finale) → `text_add`
    7. motion: blocuri `motion_add` (skill `motion-design`: stil, momente, densitate; la reels și `reels-pro`:
       cuvânt uriaș în spatele vorbitorului, fundal `studio`, persoana mutată) și, pentru lucruri simple,
-      `graphic_add` (skill `motion-graphics`) → `music_set` → `sfx_auto` / `sfx_add` → brand (`brand_*`)
+      `graphic_add` (skill `motion-graphics`) → `music_set` → `sfx_auto` / `sfx_add` → `mix_check` (skill
+      `sound-theory`) → brand (`brand_*`)
    8. protecție și limbă (skill `localize-and-protect`): `blur_faces` / `blur_region`, `censor_words`, apoi `dub` ULTIMUL
 5. **Preview** — `render(preview=true)` → `qa_check(path=<calea preview>)`. Dacă ai făcut reframe sau text,
    uită-te o dată la `frames_look(asset="render:preview")`.

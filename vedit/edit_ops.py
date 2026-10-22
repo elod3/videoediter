@@ -677,6 +677,121 @@ class EditOps:
         at = dur * 0.6 if at < 0 else min(max(at, 0), dur)
         return self.frame_at(mv.start + at, f"motion_{mid}")
 
+    def color_check(self, at: float = -1, path: str | None = None) -> str:
+        """Citește un cadru ca pe scopurile unui colorist (skill color-theory): pielea față de linia ei, cadranele
+        vectorscopului, ce e ars / strivit, subiectul față de fundal. `path` = o imagine din proiect (thumbnail);
+        altfel cadrul montajului la `at` (implicit mijlocul)."""
+        import cv2
+
+        from . import colorcheck
+        from .faces import get_detector
+        from .segment import matte_image
+
+        if not path:
+            at = self.tl.duration / 2 if at < 0 else at
+            path = self.frame_at(at, "colorcheck")
+            where = f"cadrul de la {at:.2f}s"
+        else:
+            where = Path(path).name
+        bgr = cv2.imread(path)
+        if bgr is None:
+            raise ValueError(f"nu e o imagine: {Path(path).name}")
+        try:
+            mask = matte_image(bgr)
+        except Exception:  # noqa: BLE001  fără model de decupaj: citirea merge și fără subiect/fundal
+            mask = None
+        r = colorcheck.read(bgr, mask, get_detector()(bgr))
+        return colorcheck.report(r, where)
+
+    def _spoken_words(self) -> list[tuple[float, str]]:
+        """(timp de montaj, cuvânt) pentru cuvintele care se aud, din transcrierile deja făcute (nu transcrie)."""
+        out: list[tuple[float, str]] = []
+        trs: dict[str, object] = {}
+        for c, s in zip(self.tl.clips, self.tl.starts()):
+            if c.volume_db <= -90 or not (self.dir / "cache" / f"{c.asset}.transcript.json").exists():
+                continue
+            if c.asset not in trs:
+                trs[c.asset] = self.transcript(c.asset)
+            for w in trs[c.asset].words:
+                if c.src_in <= w.start < c.src_out:
+                    out.append((round(c.tl_at(s, w.start), 3), w.text))
+        return sorted(out)
+
+    def _unmask(self, plan: list[tuple[str, float, float]], volume_db: float) -> list[tuple[str, float, float]]:
+        """Un efect greu care lovește pe începutul unui cuvânt și e la mai puțin de MASK_DB sub voce îi ascunde prima
+        silabă (mascare în timp, skill sound-theory §3): rămâne pe imagine, dar coboară sub prag."""
+        from . import mixcheck
+        from .sfx import sfx_path
+
+        words = [t for t, _ in self._spoken_words()]
+        voice = self._voice_db() if words else None
+        if voice is None:
+            return plan
+        out = []
+        for kind, at, extra in plan:
+            if kind in mixcheck.MASKERS:
+                i = mixcheck.analyze_sfx(mixcheck.decode(sfx_path(kind, at)))
+                hit = at + i.peak
+                level = i.loud + volume_db + extra
+                if level > voice - mixcheck.MASK_DB and any(
+                        hit - mixcheck.BACK_MASK <= t <= hit + mixcheck.FWD_MASK for t in words):
+                    extra -= level - (voice - mixcheck.MASK_DB - 1)
+            out.append((kind, at, round(extra, 1)))
+        return out
+
+    def _voice_db(self) -> float | None:
+        """Nivelul vocii cât vorbește omul (dBFS RMS, cu volumul clipului), media pe clipurile cu sunet, ponderată
+        cu durata. Din `audio_check` dacă s-a făcut, altfel din loudness (LUFS ≈ RMS-ul vorbirii)."""
+        from . import analyze
+
+        num = den = 0.0
+        for c in self.tl.clips:
+            m = self.s.assets.get(c.asset)
+            if c.volume_db <= -90 or m is None or not m.has_audio:
+                continue
+            f = self.dir / "cache" / f"{c.asset}.audio_check.json"
+            db = json.loads(f.read_text()).get("speech_db") if f.exists() else None
+            if db is None:
+                db = self._cache(c.asset, "loudness", lambda: analyze.loudness(m.path))["lufs"]
+            num += (db + c.volume_db) * c.duration
+            den += c.duration
+        return num / den if den else None
+
+    def mix_check(self) -> str:
+        """Verifică mixul (skill sound-theory): efecte peste începutul cuvintelor (mascare), efecte care nu se aud
+        pe telefon, prea multe straturi deodată, densitatea față de tempo, repetiții, nivelul muzicii."""
+        from . import mixcheck
+        from . import motion as mo
+        from .sfx import sfx_path
+
+        tl = self.tl
+        cache: dict[str, mixcheck.SfxInfo] = {}
+
+        def path_of(s) -> str:
+            return str(self.s.assets[s.kind].path if s.kind in self.s.assets else sfx_path(s.kind, s.at))
+
+        def info(s) -> mixcheck.SfxInfo:
+            p = path_of(s)
+            if p not in cache:
+                cache[p] = mixcheck.analyze_sfx(mixcheck.decode(p))
+            i = cache[p]
+            return mixcheck.SfxInfo(i.peak, min(i.dur, s.dur) if s.dur else i.dur, i.phone, i.loud)
+
+        look = mo.styles_list().get(tl.motion_style, {})
+        words = self._spoken_words()
+        voice = self._voice_db()
+        issues = mixcheck.check(tl.sfx, words, info, tempo=look.get("tempo", ""),
+                                profile=look.get("sfx_profile", ""), music=tl.music, duration=tl.duration,
+                                path_of=path_of, voice_db=voice)
+        stats = {"efecte": len(tl.sfx), "cuvinte": len(words),
+                 "muzică": f"{tl.music.volume_db:g} dB{' cu ducking' if tl.music.duck else ''}" if tl.music else "fără",
+                 "tempo": look.get("tempo") or "normal"}
+        if voice is not None:
+            stats["vocea"] = f"{voice:.0f} dBFS"
+        if not words:
+            stats["atenție"] = "fără transcriere: mascarea pe cuvinte nu s-a verificat"
+        return mixcheck.report(issues, stats)
+
     def sfx_add(self, kind: str, at: float, volume_db: float = -8.0) -> str:
         if kind not in SFX_KINDS:
             m = self.s.assets.get(kind)
@@ -777,6 +892,7 @@ class EditOps:
                     kept.append(("pop", hs[0][1] + 0.15, -4))
             kept.sort(key=lambda x: x[1])
         plan = sorted((k, round(max(at, 0), 3), extra) for k, at, extra in kept if at < tl.duration - 0.05)
+        plan = self._unmask(plan, volume_db)
         with self.edit() as tl:
             tl.sfx = [x for x in tl.sfx if not x.id.startswith("xa")]
             used = {x.id for x in tl.sfx}

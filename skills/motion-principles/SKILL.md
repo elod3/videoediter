@@ -155,6 +155,7 @@ același x pentru elemente înrudite).
   amestecat, o umbră moale sau un panou semi-opac, nu un contur gros.
 - Schimbarea accentului în timpul unei scene (`accent_to`) doar când textul o cere („înainte / după”).
 - Glow numai pe un element pe scenă și în culoarea accentului.
+- Teoria (contrastele lui Itten, 60/30/10, color script pe tot clipul, pielea pe vectorscop): skill `color-theory`.
 
 ## 11. Tranziții
 
@@ -173,7 +174,8 @@ Aceeași tranziție la fiecare tăietură = slop. Una „specială” la 3-5 tă
 
 Fiecare lovitură vizuală are sunetul ei; mișcările mici nu. Whoosh cu 0,1-0,2 s înainte de intrare, impact
 pe momentul în care cuvântul devine lizibil, pop pe carduri, click pe pagini/liste, ding pe cifra finală. Nu
-același sunet de 3 ori la rând; nu sunet pe fiecare cuvânt. `sfx_auto` aplică asta; tu ajustezi.
+același sunet de 3 ori la rând; nu sunet pe fiecare cuvânt. `sfx_auto` aplică asta; tu ajustezi. De ce (straturile lui
+Murch, mascarea, synchresis, ce se aude pe telefon): skill `sound-theory`; verificarea: `mix_check`.
 
 ## 13. Ce face o animație să pară ieftină (motion slop)
 
