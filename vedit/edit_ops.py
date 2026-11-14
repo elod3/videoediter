@@ -1045,6 +1045,60 @@ class EditOps:
         vids = sorted((self.dir / "renders").glob("*.mp4"), key=lambda f: f.stat().st_mtime)
         return vids[-1].name if vids else None
 
+    def client_recipe(self, action: str = "list", name: str = "") -> str:
+        """Rețetele clientului: un montaj aprobat salvat ca model (aspect + schelet, fără conținut).
+        save: din proiectul curent. list / show. apply: pune aspectul pe proiect și întoarce scheletul de urmat."""
+        from . import clients
+
+        cid = self._client()
+        d = clients.recipe_dir(cid)
+        if action == "list":
+            names = sorted(f.stem for f in d.glob("*.json"))
+            return (f"rețetele lui {cid}: " + ", ".join(names)) if names else \
+                f"{cid} nu are rețete; după ce clientul aprobă un clip: client_recipe(save, name)"
+        f = d / f"{clients.recipe_name(name)}.json"
+        if action == "save":
+            tl = self.tl
+            if not tl.clips:
+                raise ValueError("timeline-ul e gol: salvezi rețeta din montajul aprobat")
+            main = max({c.asset for c in tl.clips}, key=lambda a: sum(c.duration for c in tl.clips if c.asset == a))
+            g = tl.grades.get(main)
+            grade = {"preset": g.preset, "adjust": g.adjust, "auto": g.reference == "auto", "strength": g.strength} if g else None
+            r = clients.recipe_from(tl, self._features(), grade)
+            r.update(saved=time_now(), project=self.s.name)
+            f.write_text(json.dumps(r, ensure_ascii=False, indent=1), encoding="utf-8")
+            return f"salvat pentru {cid}:\n" + clients.recipe_view(name, r)
+        if not f.exists():
+            raise ValueError(f"rețetă inexistentă: {name} (client_recipe list)")
+        r = json.loads(f.read_text(encoding="utf-8"))
+        if action == "show":
+            return clients.recipe_view(name, r)
+        if action != "apply":
+            raise ValueError("action: list, save, show sau apply")
+        lk = r["look"]
+        with self.edit() as tl:
+            for k in ("motion_style", "caption_style", "caption_engine", "caption_look", "caption_y", "emphasis_color",
+                      "emphasis_scale", "motion_blur", "loudness_lufs"):
+                if lk.get(k) is not None or k in ("caption_y", "emphasis_color"):
+                    setattr(tl, k, lk.get(k))
+            tl.motion_palette = dict(lk.get("motion_palette") or {})
+            if tl.music and r.get("music"):
+                tl.music.volume_db, tl.music.duck = r["music"]["volume_db"], r["music"]["duck"]
+        done = [f"stil {lk['motion_style']}", f"subtitrări {lk['caption_style']}"]
+        gr = r.get("grade") or {}
+        if gr and self.tl.clips:
+            if gr.get("auto"):
+                self.color_auto("all", gr.get("strength", 0.7))
+            if gr.get("preset") or gr.get("adjust"):
+                self.color_grade("all", gr.get("preset"), **(gr.get("adjust") or {}))
+            done.append("culoarea")
+        w, h, _ = lk.get("format") or (self.tl.width, self.tl.height, 0)
+        note = "" if (w, h) == (self.tl.width, self.tl.height) else \
+            f"\nformatul rețetei e {w}x{h}, al proiectului {self.tl.width}x{self.tl.height}: timeline_format dacă trebuie"
+        return (f"aplicat: {', '.join(done)}{note}\n" + clients.recipe_view(name, r) +
+                "\nUrmează scheletul pe clipul nou: aceleași blocuri, în aceeași ordine, la aceleași părți din durată, "
+                "pe cuvintele-lovitură ale clipului nou (reel_plan). Nu copia textele.")
+
     def review_notes(self, notes: str, new_round: bool = True) -> str:
         """Notițele clientului (cu timpi) → ce e pe montaj în fiecare punct: clipul, ce se aude, ce e pe ecran.
         new_round=True le înregistrează ca rundă nouă de revizie, legată de ultimul render."""
@@ -1892,7 +1946,7 @@ class EditOps:
         return (f"curățat: {len(ids)} cuvinte ({sample}{'…' if len(ids) > 12 else ''}); "
                 f"{before:.1f}s -> {self.tl.duration:.1f}s")
 
-    def auto_pacing(self, clip_ids: str = "all", max_static: float = 4.0, zoom: float = 1.15) -> str:
+    def auto_pacing(self, clip_ids: str = "all", max_static: float = 4.0, zoom: float = 1.2) -> str:
         """Niciun cadru static mai lung de `max_static` secunde: împarte clipurile lungi pe final de cuvânt și
         alternează încadrarea normală cu un punch-in (jump cut), ca editorii de TikTok / YouTube."""
         if not 1.5 <= max_static <= 15:

@@ -141,6 +141,7 @@ def job_data(job: dict) -> dict:
         "S": _style_vars(job["style"]),
         "IMAGES": {k: Path(v).name for k, v in (job.get("images") or {}).items()},
         "ASSETS": dict(job.get("assets") or {}),
+        "DRAFT": bool(params.get("_draft")),
         "ENGINE": os.environ.get("VEDIT_BLENDER_ENGINE") or params.get("engine") or spec.get("renderer", "eevee"),
     }
 
@@ -284,6 +285,16 @@ def render_job(job: dict) -> Path:
         got = sorted(frames.glob("*.png"))
         if len(got) < n:
             raise BlenderError(f"Blender a randat {len(got)} cadre din {n}")
+        if job["params"].get("_draft"):   # randat la jumătate: adus la mărimea montajului, ca restul cadrelor
+            from ..ff import run
+
+            big = work / "big"
+            big.mkdir()
+            run(["-y", "-start_number", "0", "-i", str(frames / "%05d.png"), "-vf",
+                 f"scale={job['width']}:{job['height']}:flags=bicubic", "-start_number", "0", str(big / "%05d.png")],
+                timeout=600)
+            shutil.rmtree(frames)
+            big.rename(frames)
         for x in ("block.blend", "block.py"):
             if (work / x).exists() and (work / x).stat().st_size:
                 shutil.copy(work / x, frames / x)

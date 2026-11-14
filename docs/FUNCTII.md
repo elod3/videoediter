@@ -12,7 +12,7 @@ conturi și plăți** și **3 moduri de a rula agentul**.
 
 | Funcție | Ce face | Exemplu de cerere |
 |---|---|---|
-| Tăierea pauzelor (`cut_silences`) | scoate liniștile, cu ritm reglabil (TikTok agresiv / YouTube / podcast) | „taie pauzele” |
+| Tăierea pauzelor (`cut_silences`) | scoate liniștile, cu ritm reglabil (TikTok agresiv / YouTube / podcast); `noise_db=0` alege pragul după zgomotul sursei (filmări afară) | „taie pauzele” |
 | „ăăă” și bâlbe (`clean_speech`) | scoate automat „ăăă, hmm, um” și repetițiile („eu eu cred”), în ro / en / hu | „scoate ăăă-urile și bâlbele” |
 | Tăiere pe cuvinte (`cut_words`) | taie exact cuvintele / frazele alese din transcript, ca în Descript | „scoate fraza cu «stai, am greșit»” |
 | Doar anumite fragmente (`keep_words`) | construiește clipul numai din bucățile alese, în ordinea dorită | „păstrează doar povestea de la minutul 3” |
@@ -224,6 +224,14 @@ capitole care se descifrează, card 3D cu poză, cursor care apasă pe CTA.
 | Capitole YouTube (`chapters_set`) | pentru descriere, opțional și ca titluri în video |
 | Scopurile coloristului (`color_check`) | pe un cadru al montajului sau pe un thumbnail: nuanța pielii față de linia pielii, câte cadrane ale vectorscopului ocupă culoarea, ce e ars (și din față) sau strivit, cât se desparte subiectul de fundal (luminozitate, claritate, saturație), cu corecția propusă |
 | Verificarea mixului (`mix_check`) | efecte pe începutul unui cuvânt (mascare), efecte care nu se aud pe telefon (sub 15% din energie peste 300 Hz), peste 2,5 straturi deodată, densitatea față de tempo, același sunet de 3 ori la rând, muzica prea tare sau fără ducking |
+| Verificarea tăieturilor (`cut_check`) | ascultă sunetul sursei la fiecare margine de clip: clip care începe sau se termină în mijlocul unui sunet (cu cuvântul de lângă), final tăiat pe ultimul cuvânt, liniște la margini, fraze lipite fără respirație; plus cadre de sub 5 cadre, B-roll la câteva cadre de o tăietură, același cadru mărit cu sub 15%, cadre de aceeași lungime la rând |
+| Încadrare și text pe un cadru (`frame_check`) | randează cadrul cu și fără stratul de text: linia ochilor, aerul de deasupra capului, mărimea feței, spațiul de privire; rânduri prea mici pentru telefon, contrastul fiecărui rând cu ce e sub el, text sub interfața aplicației (organic sau reclamă) ori peste față |
+| Graficul de retenție pe montaj (`retention_map`) | curba din YouTube Studio / Instagram Insights dată ca puncte: câți mai sunt după hook, unde pleacă mai repede decât în restul clipului și unde revăd, fiecare cu ce se spunea, ce era pe ecran și câte tăieturi |
+| Vocea separată (`voice_isolate`) | Demucs separă vocea de vânt, trafic, muzică de fond; vocea separată devine sunetul filmării la randare, pe aceiași timpi (pe laptop ~10× durata filmării, o singură dată) |
+| Cifrele verificate (`numbers_check`) | fiecare cifră din transcript e ascultată a doua oară cu Whisper medium; arată diferențele și le poate corecta |
+| Material log (`color_input`) | S-Log3, V-Log, Apple Log sau LUT-ul producătorului, aduse în Rec.709 înaintea gradingului |
+| Doar pielea, look de film (`color_grade` cu `skin_hue` / `skin_sat` / `film`), halation (nodul `halation`) | pielea mutată pe linia ei fără să se miște restul cadrului; curbă de print cu umăr și talpă; halou roșu în jurul luminilor |
+| Rețetele clientului (`client_recipe`) | un clip aprobat salvat ca model: aspectul și scheletul (ce bloc, la ce parte din durată, cu ce setări), fără conținut; se aplică pe clipul următor |
 | QA automat (`qa_check`) | durată, rezoluție, loudness, clipping, cadre negre, liniști lungi, plus verificări vizuale (subtitrarea peste față, fața tăiată la margine) |
 | Ochii agentului (`frames_look`, `media_analyze`, `timeline_view`) | se uită la cadre, analizează clipul și citește montajul ca text |
 | Mai mulți pași deodată (`batch`) | până la 30 de operații într-un singur apel al agentului (ex. curățare → format → subtitrări → muzică): editul iese mai repede, fiecare pas rămâne un pas de undo și trece prin aceleași verificări de securitate |

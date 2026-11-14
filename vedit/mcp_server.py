@@ -1276,9 +1276,11 @@ def clean_speech(project: str, asset: str = "", fillers: bool = True, repeats: b
 
 
 @tool
-def auto_pacing(project: str, clip_ids: str = "all", max_static: float = 4.0, zoom: float = 1.15) -> str:
+def auto_pacing(project: str, clip_ids: str = "all", max_static: float = 4.0, zoom: float = 1.2) -> str:
     """Ritm de social media: niciun cadru static peste `max_static` secunde. Împarte clipurile lungi pe final de
     cuvânt și alternează încadrarea normală cu un punch-in (jump cut). TikTok: 2.5-3.5 s; YouTube: 5-7 s.
+    zoom sub 1.2 se citește ca o săritură, nu ca alt plan (cut_check: „săritură pe jumătate”). Datele noastre nu
+    arată că mai multe tăieturi țin oamenii: folosește-l când clipul chiar stă pe loc, nu din reflex.
     Rulează-l după tăieturi și reframe, înainte de subtitrări."""
     return Project(project).auto_pacing(clip_ids, max_static, zoom)
 
@@ -1650,6 +1652,17 @@ def client_system(project: str, action: str = "show", fields: str = "{}") -> str
     if not isinstance(f, dict):
         raise ValueError("fields: obiect JSON")
     return Project(project).client_system(action, f)
+
+
+@tool
+def client_recipe(project: str, action: str = "list", name: str = "") -> str:
+    """Rețetele clientului: un clip APROBAT, salvat ca model pentru următoarele (skill client-system). Ține aspectul
+    (stil, paletă, subtitrări, culoare, nivelul muzicii) și scheletul (ce bloc, la ce parte din durată, cât ține, cu
+    ce setări și ce sunet), fără texte și fără filmări. save = din montajul curent, după aprobare; list; show;
+    apply = pune aspectul pe proiectul nou și îți dă scheletul de urmat cu conținutul nou."""
+    if action == "save":
+        _no_lock("client_recipe save")
+    return Project(project).client_recipe(action, name)
 
 
 @tool

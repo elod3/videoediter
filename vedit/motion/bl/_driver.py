@@ -60,6 +60,13 @@ def output(sc):
     r.image_settings.color_mode = "RGBA"
     r.image_settings.color_depth = "8"
     r.image_settings.compression = 15
+    if J.get("DRAFT"):                   # preview: ~10x mai repede; forma, mișcarea și culoarea rămân
+        r.resolution_percentage = 50
+        r.use_motion_blur = False
+        sc.eevee.taa_render_samples = 8
+        if hasattr(sc.eevee, "use_raytracing"):
+            sc.eevee.use_raytracing = False
+        sc.cycles.samples = 12
     if J["ENGINE"] == "cycles":          # fără GPU (VPS): EEVEE nu pornește, Cycles pe procesor da
         r.engine = "CYCLES"
         sc.cycles.device = "CPU"

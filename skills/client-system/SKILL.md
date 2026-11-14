@@ -65,3 +65,17 @@ puțin 5-6 postări, nu una). Schimbarea se face o dată și complet, nu câte p
 - copiat sistemul altui creator (ex. galbenul lui Hormozi): nu e unic, deci trimite la el, nu la client.
 
 Sursele: `references/surse.md`.
+
+## Rețete: clipul aprobat devine model
+
+Sistemul spune cum arată clientul. **Rețeta** spune cum e construit un clip care a mers: ce bloc, la ce parte din
+durată, cât ține, cu ce setări și ce sunet, plus aspectul (stil, paletă, subtitrări, culoare, nivelul muzicii).
+Fără texte și fără filmări: conținutul rămâne al clipului lui.
+
+- După ce clientul aprobă un clip (sau după ce cifrele arată că a mers): `client_recipe(save, name="reel-sfat")`.
+- La clipul următor de același tip: `client_recipe(apply, name="reel-sfat")` pune aspectul și îți dă scheletul.
+  Îl urmezi cu conținutul nou: aceleași blocuri, în aceeași ordine, pe cuvintele-lovitură ale clipului nou
+  (`reel_plan`). Dacă clipul nou e mai lung sau mai scurt, păstrezi părțile din durată, nu secundele.
+- O rețetă pe tip de clip (sfat, testimonial, anunț), nu una pentru tot. Două-trei pe client ajung.
+- Rețeta e un punct de plecare. Un clip care repetă identic scheletul celui dinainte începe să arate a șablon:
+  schimbă un element la fiecare clip (hook-ul, ordinea a două blocuri).

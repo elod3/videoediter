@@ -30,3 +30,18 @@ Prima variantă a verificării folosea timpii cuvintelor din transcript și dăd
 (Whisper lungește cuvintele peste pauze; clipurile despărțite pentru punch-in păreau tăiate în cuvânt). De aceea
 verificarea ascultă anvelopa sunetului (RMS pe 20 ms, prag la 55% între zgomotul de fond și voce) și ignoră
 îmbinările fără gol din aceeași sursă.
+
+## Toate cele 21 de proiecte, cu `cut_check` (15 nov 2026)
+Ce se repetă arată unde greșea motorul, nu montajul:
+
+| problema | în câte locuri | cauza | ce s-a schimbat |
+|---|---|---|---|
+| finalul tăiat pe ultimul cuvânt | 13 proiecte din 21 | `keep_words` punea ieșirea la 0,12 s după timpul din transcript | ultimul fragment primește 0,3 s de liniște reală |
+| tăietură în mijlocul unui sunet | 25 | marginile veneau din timpii Whisper ± 0,12 s | `keep_words` caută pauza reală din jurul fragmentului (`cutcheck.snap`) |
+| fraze lipite fără respirație | 25 | aceeași | aceeași |
+| același cadru mărit cu sub 15% | 18 | `auto_pacing` avea punch-in implicit 1,15 | implicit 1,2 |
+| B-roll la câteva cadre de o tăietură | 5 | marginea pusă „cam pe acolo” | `broll_add` o mută pe tăietură |
+
+Verificarea reparației, pe copii ale proiectelor refăcute cu `keep_words` din aceleași cuvinte (4 proiecte cu o
+singură sursă; fragmentele reconstituite aproximativ, deci cifrele sunt orientative): final tăiat 4 → 1, tăieturi
+în sunet 5 → 3, fraze lipite 6 → 1. Ce rămâne e vorbire legată, fără pauză în 0,3 s: acolo alegi alt cuvânt de capăt.

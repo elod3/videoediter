@@ -17,6 +17,11 @@ vedit are **trei motoare** de motion. Toate randează PNG-uri cu alfa, intră î
 Blender e cel mai lent: pe laptop ~5 s pe cadru la 1080×1920 (EEVEE). Un bloc 3D de 3 s înseamnă ~7 minute de
 randare. Folosește-l unde 3D-ul e chiar ideea scenei, nu ca decor.
 
+> **Preview = draft.** La `render(preview=true)`, `timeline_frame` și `motion_preview`, blocurile `bl_*` se randează
+> la jumătate de rezoluție, cu puține eșantioane, fără raytracing și fără motion blur (~3× mai repede). Forma,
+> mișcarea și culoarea sunt cele finale; reflexiile de pe metal și marginile fine, nu. Render-ul final le face
+> întreg. Judecă materialele pe `blender_look` sau pe final, nu pe preview.
+
 ## 1. Pânza 3D: scena proiectului
 
 Fluxul unui motion designer în Blender, prin tool-uri:

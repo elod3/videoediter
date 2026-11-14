@@ -160,3 +160,23 @@ def test_cookbook_snippets_run(vhome, title, code):
     cv2.imwrite(str(png), im)
     a = _alpha(bl.still("bl_script", {"code": code}, style, 108, 192, 2.0, 1.0, {"logo": str(png)}))
     assert a[..., 3].max() > 0, f"{title}: cadru gol"
+
+
+@needs_bl
+def test_draft_is_a_separate_fast_cache_at_full_size(tmp_path):
+    """Preview-ul randează blocurile Blender „draft”: altă cheie de cache, cadre tot la mărimea montajului."""
+    import cv2
+
+    from vedit.motion.engine import cache_key
+
+    style = mo.resolve_style("reel", {"accent": "#E0262B"})
+    full = {"word": "TEST", "material": "paint"}
+    draft = {**full, "_draft": True}
+    assert cache_key("bl_title_3d", full, style, 216, 384, 30, 0.1, {}) != \
+        cache_key("bl_title_3d", draft, style, 216, 384, 30, 0.1, {})
+    assert bl.job_data({"block": "bl_title_3d", "params": draft, "style": style, "width": 216, "height": 384,
+                        "fps": 30.0, "duration": 0.1})["DRAFT"] is True
+    out = bl.render_job({"block": "bl_title_3d", "params": draft, "style": style, "width": 216, "height": 384,
+                         "fps": 30.0, "duration": 0.1, "images": {}, "out_dir": str(tmp_path / "d")})
+    im = cv2.imread(str(out / "00000.png"), cv2.IMREAD_UNCHANGED)
+    assert im.shape == (384, 216, 4) and (im[..., 3] > 0).mean() > 0.01

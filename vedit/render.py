@@ -308,6 +308,9 @@ def _join(tl: Timeline, W: int = 1080) -> list[str]:
 
 # Asset-urile randării curente: _lut le citește ca să știe ce surse sunt HDR (setat de render / thumbnail / cadru).
 ASSETS: ContextVar[dict] = ContextVar("vedit_assets", default={})
+# preview: blocurile Blender se randează „draft” (jumătate de rezoluție, puține eșantioane, fără raytracing și motion
+# blur), cu altă cheie de cache; finalul le randează întreg. VEDIT_BLENDER_DRAFT=0 îl oprește
+DRAFT: ContextVar[bool] = ContextVar("vedit_draft", default=False)
 
 
 def _moved(c: Clip) -> bool:
@@ -424,6 +427,8 @@ def motion_frames(tl: Timeline, assets: dict[str, MediaInfo], W: int, H: int, jo
             base["_caps"] = tl.caption_y or (0.68 if H > W else 0.8)
         if tl.language and tl.language != "ro":
             base["_lang"] = tl.language   # 1,000,000 în engleză, 1.000.000 în română (V.num)
+        if DRAFT.get() and mv.block.startswith("bl_"):
+            base["_draft"] = True
         if tl.motion_blur > 1 and not mv.block.startswith(("ae_", "bl_")):   # ele au blur-ul motorului lor
             base["_blur"] = tl.motion_blur   # intră în cheia de cache; engine.render_many face media pe obturator
         for layer in motion_layers(mv):
@@ -1350,6 +1355,7 @@ def encoder_args() -> list[str]:
 
 def render(tl: Timeline, assets: dict[str, MediaInfo], out_path: str, preview: bool = False) -> str:
     ASSETS.set(assets)
+    DRAFT.set(preview and os.environ.get("VEDIT_BLENDER_DRAFT", "1") != "0")
     solo = clip_cache(tl, assets)
     args, workdir = build_command(tl, assets, out_path, preview=preview, solo=solo)
     # plafon generos: de ~40x durata (surse 4K, multe straturi), minim 5 min; VEDIT_RENDER_TIMEOUT îl suprascrie

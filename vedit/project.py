@@ -13,6 +13,7 @@ import shutil
 from contextlib import contextmanager
 from pathlib import Path
 
+import numpy as np
 from pydantic import BaseModel
 
 from . import analyze, reframe as rf, status
@@ -291,6 +292,18 @@ class Project(EditOps):
             s = min(beats, key=lambda b: abs(b - at))
             e = min(beats, key=lambda b: abs(b - (at + duration)))
             at, duration = s, max(e - s, 0.3)
+        if mode == "full" and not snap:
+            # marginea care cade la 2-6 cadre de o tăietură de pe V1 face o tăietură dublă (ochiul vede un flash):
+            # se pune exact pe tăietură (skill edit-theory §4)
+            cuts = self.tl.starts()[1:]
+            end = at + duration
+            near = [c for c in cuts if 0.045 < abs(c - at) < 0.2]
+            if near:
+                at = min(near, key=lambda c: abs(c - at))
+            near = [c for c in cuts if 0.045 < abs(c - end) < 0.2]
+            if near:
+                end = min(near, key=lambda c: abs(c - end))
+            duration = max(end - at, 0.3)
         duration = min(duration, m.duration - src_in, self.tl.duration - at)
         if duration <= 0.1:
             raise ValueError("B-roll prea scurt (verifică src_in și durata sursei)")
@@ -862,15 +875,41 @@ class Project(EditOps):
                 tl.remove_source_span(aid, s, min(nxt, e + 0.15))
         return self.tl.view()
 
+    def _ear(self, aid: str):
+        """Urechea de la tăieturi (cutcheck): anvelopa sunetului sursei, ținută în cache. None dacă nu are sunet."""
+        from . import cutcheck
+
+        m = self._asset(aid)
+        if not m.has_audio:
+            return None
+        f = self.dir / "cache" / f"{aid}.cutenv.npy"
+        if not f.exists():
+            np.save(f, cutcheck.envelope(m.path))
+        return cutcheck._Ear(np.load(f))
+
     def keep_words(self, aid: str, spans: str, pad: float = 0.12) -> str:
-        """Construiește timeline-ul DOAR din aceste fragmente, în ordinea dată (clipuri scurte / highlights)."""
+        """Construiește timeline-ul DOAR din aceste fragmente, în ordinea dată (clipuri scurte / highlights).
+        Marginile se pun în liniștea din jurul fragmentului (ascultată pe sunetul sursei), nu pe timpii din
+        transcript: Whisper lungește cuvintele peste pauze. Ultimul fragment primește 0,3 s de aer la final."""
+        from . import cutcheck
+
         tr = self.transcript(aid)
         dur = self._asset(aid).duration
+        ear = self._ear(aid)
+        by_i = {w.i: w for w in tr.words}
+        parts = self._spans(spans)
         with self.edit() as tl:
             tl.clips, tl.captions, tl.texts, tl.caption_holes = [], [], [], []  # timeline nou => captions/texte vechi nu mai sunt valide
-            for a, b in self._spans(spans):
+            for k, (a, b) in enumerate(parts):
                 s, e = tr.span(a, b)
-                tl.add_clip(aid, max(0, s - pad), min(dur, e + pad))
+                if ear is None:
+                    tl.add_clip(aid, max(0, s - pad), min(dur, e + pad))
+                    continue
+                # nu se intră în cuvântul vecin care nu face parte din fragment
+                lo = by_i[a - 1].start + 0.05 if a - 1 in by_i else 0.0
+                hi = by_i[b + 1].end - 0.05 if b + 1 in by_i else dur
+                x, y = cutcheck.snap(ear, s, e, pad, 0.3 if k == len(parts) - 1 else pad, max(lo, 0.0), min(hi, dur))
+                tl.add_clip(aid, max(0, x), min(dur, max(y, x + 0.1)))
         return self.tl.view()
 
     def add_clip(self, aid: str, src_in: float, src_out: float, index: int | None = None) -> str:
@@ -1037,7 +1076,7 @@ class Project(EditOps):
                      fps: float = 2.0, backend: str = "auto", speaker: bool = True, face_size: float = 0.0) -> str:
         """Încadrează automat pe fețe fiecare clip; împarte clipurile unde subiectul se mută / se schimbă scena.
         speaker=True: la segmentele WIDE (mai multe persoane care nu încap) urmărește vorbitorul activ."""
-        from .faces import Face, locate_change
+        from .faces import Face, get_detector, locate_change, sample_frames
 
         ids = self._clip_ids(clip_ids)
         tracks: dict[str, dict] = {}
@@ -1060,6 +1099,18 @@ class Project(EditOps):
                     backend_used.add(tracks[va]["backend"])
                     scene_cache[va] = self._cache(va, "scenes_0.3", lambda: analyze.scenes(m.path, 0.3))
                 samples = [(t, [Face(**f) for f in fs]) for t, fs in tracks[va]["samples"]]
+                # coada clipului: între ultimul eșantion (la 1/fps s) și tăietură pot rămâne până la 0,5 s nevăzute;
+                # dacă omul se mută acolo, cadrul rămânea pe locul gol. Le privim des (8 cadre/s), doar pe coadă
+                t_end = c.src_out + shift
+                seen = [t for t, _ in samples if c.src_in + shift <= t < t_end]
+                if seen and t_end - seen[-1] > 0.14:
+                    tails = tracks[va].setdefault("tails", {})
+                    key = (round(seen[-1], 3), round(t_end, 3))
+                    if key not in tails:
+                        det = get_detector(backend)
+                        tails[key] = [(t, det(fr)) for t, fr in sample_frames(
+                            m.path, m.width, m.height, 8.0, start=seen[-1] + 0.125, end=t_end)]
+                    samples = sorted(samples + [x for x in tails[key] if x[0] < t_end], key=lambda x: x[0])
                 cwf, chf = rf.crop_fraction(m.width, m.height, tl.width, tl.height, c.crop.zoom)
                 bwf, bhf = rf.crop_fraction(m.width, m.height, tl.width, tl.height, 1.0)
                 max_zoom = min(3.0, m.height * bhf / tl.height)
@@ -1190,6 +1241,9 @@ class Project(EditOps):
             tl.caption_engine, tl.caption_look = engine, look
             tl.caption_y = None if y == -1 else y
         note = "" if self.tl.captions else " (încă nu există subtitrări: rulează captions_add)"
+        if y > 0.74 and self.tl.height > self.tl.width:   # ultimele ~20% sunt sub descrierea și sunetul aplicației
+            note += (f". ATENȚIE: la y={y:g} textul coboară sub interfața aplicației (Reels / TikTok / Shorts); "
+                     "ține-l la 0.62-0.72 și verifică frame_check")
         return f"subtitrări: {engine}/{look}{note}"
 
     def keyframes_set(self, clip_id: str, keys: list[dict], motion_blur: bool = False) -> str:
@@ -2107,5 +2161,19 @@ class Project(EditOps):
         if self.tl.captions:
             from .subtitles import check_onscreen
             issues += [f"subtitrare: {x}" for x in check_onscreen(self.tl)[:5]]
-        return {"ok": not issues, "issues": issues, "duration": info.duration,
-                "resolution": f"{info.width}x{info.height}", "loudness": loud}
+        out = {"ok": not issues, "issues": issues, "duration": info.duration,
+               "resolution": f"{info.width}x{info.height}", "loudness": loud}
+        # tăieturile ascultate (skill edit-theory): nu blochează „gata”, dar agentul le vede fără să le ceară
+        try:
+            from . import cutcheck
+
+            trs = {a: self.transcript(a) for a in {c.asset for c in self.tl.clips}
+                   if (self.dir / "cache" / f"{a}.transcript.json").exists()}
+            envs = {a: np.load(f) for a in trs if (f := self.dir / "cache" / f"{a}.cutenv.npy").exists()}
+            if trs and envs and not self.tl.beat_fx:
+                cuts = [i.line() for i in cutcheck.check(self.tl, trs, envs=envs)[0] if i.sev == "P1"]
+                if cuts:
+                    out["cuts"] = cuts[:6] + ["→ cut_check pentru toate; repară înainte de livrare"]
+        except Exception:  # noqa: BLE001  o verificare în plus nu are voie să strice QA-ul
+            pass
+        return out

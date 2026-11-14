@@ -218,3 +218,90 @@ def perf_report(cid: str) -> str:
             out.append(f"Sortat după {main}. Caută ce au în comun primele față de ultimele (hook, durată, ritm, stil); "
                        "o diferență pe 3 postări e un indiciu, nu o regulă.")
     return "\n".join(out)
+
+
+# ---------------- rețete: un clip aprobat ca model pentru următoarele ----------------
+TEXT_KEYS = {"text", "word", "words", "items", "title", "subtitle", "label", "value", "to", "from", "quote", "author",
+             "name", "role", "kicker", "small", "times", "code", "values", "rev", "scene"}
+
+
+def recipe_dir(cid: str) -> Path:
+    d = client_dir(cid) / "recipes"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def recipe_name(name: str) -> str:
+    if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,39}", name or ""):
+        raise ValueError("numele rețetei: litere mici, cifre, _ și - (maxim 40), ex. reel-sfat")
+    return name
+
+
+def _settings(block: str, params: dict) -> dict:
+    """Setările unui bloc (ton, intrare, poziție, culoare), fără conținutul lui: tot ce e text liber în specificația
+    blocului rămâne al clipului din care vine."""
+    from .motion import BLOCK_HELP
+
+    spec = BLOCK_HELP.get(block, {}).get("params") or {}
+    out = {}
+    for k, v in params.items():
+        if k.startswith("_") or k in TEXT_KEYS or isinstance(v, (list, dict)):
+            continue
+        kind = str(spec.get(k, ""))
+        if kind.startswith("str") or (not kind and isinstance(v, str) and (" " in v or len(v) > 16)):
+            continue
+        out[k] = v
+    return out
+
+
+def recipe_from(tl, features: dict, grade: dict | None) -> dict:
+    """Ce se repetă dintr-un montaj aprobat: aspectul (stil, paletă, subtitrări, culoare, sunet) și SCHELETUL
+    (ce bloc, când, cât ține, cu ce setări), fără conținut: textele, cifrele și filmările rămân ale clipului lor."""
+    dur = max(tl.duration, 0.1)
+    beats = []
+    for m in sorted(tl.motion, key=lambda m: m.start):
+        beats.append({"at": round(m.start, 2), "pct": round(m.start / dur, 3), "dur": round(m.end - m.start, 2),
+                      "block": m.block, "behind": m.behind, "full": m.full,
+                      "params": _settings(m.block, m.params),
+                      "sfx": sorted({x.kind for x in tl.sfx if abs(x.at - m.start) < 0.25})})
+    for g in sorted(tl.graphics, key=lambda g: g.start):
+        beats.append({"at": round(g.start, 2), "pct": round(g.start / dur, 3), "dur": round(g.end - g.start, 2),
+                      "block": f"graphic:{g.kind}", "behind": g.behind, "full": False,
+                      "params": {"position": g.position}, "sfx": []})
+    beats.sort(key=lambda b: b["at"])
+    lens = sorted(c.duration for c in tl.clips)
+    zooms = sorted({round(c.crop.zoom, 2) for c in tl.clips})
+    return {
+        "look": {"motion_style": tl.motion_style, "motion_palette": dict(tl.motion_palette),
+                 "caption_style": tl.caption_style, "caption_engine": tl.caption_engine, "caption_look": tl.caption_look,
+                 "caption_y": tl.caption_y, "emphasis_color": tl.emphasis_color, "emphasis_scale": tl.emphasis_scale,
+                 "motion_blur": tl.motion_blur, "loudness_lufs": tl.loudness_lufs,
+                 "format": [tl.width, tl.height, tl.fps], "fill": tl.fill},
+        "grade": grade or {},
+        "music": {"volume_db": tl.music.volume_db, "duck": tl.music.duck} if tl.music else None,
+        "rhythm": {"duration": round(dur, 1), "shots": len(lens), "shot_median": round(lens[len(lens) // 2], 2) if lens else 0,
+                   "zooms": zooms, "transitions": sorted({c.transition.type for c in tl.clips if c.transition}),
+                   "broll": len(tl.broll), "overlays": sorted({o.kind for o in tl.overlays})},
+        "beats": beats, "features": features,
+    }
+
+
+def recipe_view(name: str, r: dict) -> str:
+    lk, rh = r["look"], r["rhythm"]
+    rows = [f"rețeta {name} ({r.get('saved', '')}, din {r.get('project', '?')}): {rh['duration']:g} s, {rh['shots']} cadre "
+            f"(median {rh['shot_median']:g} s), punch-in {', '.join(f'x{z:g}' for z in rh['zooms'])}",
+            f"aspect: stil {lk['motion_style']}, subtitrări {lk['caption_style']}"
+            + (f" ({lk['caption_engine']} / {lk['caption_look']})" if lk["caption_engine"] == "motion" else "")
+            + (f", muzica la {r['music']['volume_db']:g} dB" if r.get("music") else ", fără muzică")
+            + (f", culoare {r['grade'].get('preset') or r['grade'].get('adjust')}" if r.get("grade") else "")]
+    if rh["transitions"] or rh["overlays"] or rh["broll"]:
+        rows.append("mai are: " + ", ".join(x for x in (
+            rh["transitions"] and "tranziții " + "/".join(rh["transitions"]),
+            rh["overlays"] and "overlay " + "/".join(rh["overlays"]), rh["broll"] and f"{rh['broll']} B-roll") if x))
+    rows.append("scheletul (unde cade fiecare element, ca parte din durată; conținutul îl pui tu, din clipul nou):")
+    for b in r["beats"]:
+        extra = ", ".join(f"{k}={v}" for k, v in b["params"].items())
+        rows.append(f"  {b['pct']:>4.0%} ({b['at']:g}s, ține {b['dur']:g}s) {b['block']}"
+                    + (" în spate" if b["behind"] else "") + (" pe tot ecranul" if b["full"] else "")
+                    + (f" [{extra}]" if extra else "") + (f" + sfx {'/'.join(b['sfx'])}" if b["sfx"] else ""))
+    return "\n".join(rows)

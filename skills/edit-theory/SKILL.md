@@ -51,6 +51,11 @@ consoanelor prea devreme. De aceea `cut_check` ascultă sunetul sursei la fiecar
 
 Padding-ul implicit de 0,1 s din `cut_words` / `cut_silences` există pentru asta. Nu-l scădea ca să „strângi”.
 
+`keep_words` face asta singur: pune marginile fiecărui fragment în liniștea din jurul lui (ascultată pe sursă), cu
+aer la capete, fără să intre în cuvântul vecin, iar ultimul fragment primește 0,3 s la final. Când omul vorbește
+legat și nu există pauză în 0,3 s, rămâne pe timpii din transcript: acolo `cut_check` îți arată tăietura în sunet
+și alegi tu alt cuvânt de capăt (sfârșit de propoziție) sau acoperi cu B-roll.
+
 ## 4. J-cut și L-cut
 
 În vedit sunetul unui clip nu se poate muta separat de imaginea lui. Split edit-ul se face cu **B-roll**:
@@ -61,7 +66,8 @@ Padding-ul implicit de 0,1 s din `cut_words` / `cut_silences` există pentru ast
   0,3 s înainte și se termină cu cel puțin 0,3 s după ea, nu se mai vede deloc. `cut_check` raportează câte
   tăieturi sunt acoperite.
 - **Nu pune marginea B-roll-ului la 2-5 cadre de o tăietură.** Ies două tăieturi una după alta și ochiul vede un
-  flash. Ori exact pe tăietură, ori la peste 0,3 s de ea.
+  flash. Ori exact pe tăietură, ori la peste 0,3 s de ea. `broll_add` mută singur pe tăietură marginea care cade
+  la sub 0,2 s de ea.
 
 Cât să preceadă sunetul imaginea: nu există o cifră de meserie verificată. Ghidurile dau 3-12 cadre; pornește
 de la 6-8 și ascultă.

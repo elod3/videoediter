@@ -18,11 +18,14 @@ description: Verificarea finală înainte de livrare către client - rulează QA
    | cadre negre | găsește clipul la acel timp (`timeline_view`) și `clip_trim` / `clip_remove` |
    | liniști > 1.5s | `range_remove` pe intervalul respectiv (e timp de timeline) |
 3. Maxim 3 bucle. După a treia, livrează cu lista problemelor rămase.
-4. Checklist subiectiv (răspunde da/nu în raport):
-   - Primele 2 secunde au hook (vizual sau vorbit)?
-   - Există tăieturi în mijlocul cuvintelor?
-   - Subiectul e în cadru pe tot parcursul (vertical)?
-   - Durata respectă brief-ul?
+4. Verificările de meserie (măsurate, nu „mi se pare”):
+   - `cut_check`: nicio tăietură în mijlocul unui sunet, finalul nu e tăiat pe ultimul cuvânt (skill `edit-theory`).
+     Ce e P1 apare și în `qa_check`, la `cuts`;
+   - `frame_check` pe hook, pe un cadru cu grafică și pe unul cu subtitrări: fața unde trebuie, textul destul de
+     mare, cu contrast, în afara interfeței aplicației (skill-urile `composition`, `typography`);
+   - `color_check` pe un cadru cu fața și `mix_check` după sunet;
+   - cifrele de pe ecran: `numbers_check` pe sursa lor;
+   - primele 2 secunde au hook (`reel_check`) și durata respectă brief-ul.
 5. Raport final: cale, durată, format, 3-5 bullet-uri cu ce s-a făcut, probleme rămase.
 
 ## Brand și livrare

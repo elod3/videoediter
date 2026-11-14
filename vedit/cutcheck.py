@@ -99,6 +99,37 @@ class _Ear:
         return float(hit[0] * HOP) if len(hit) else limit
 
 
+def snap(ear: "_Ear", s: float, e: float, pad: float, tail: float, lo: float = 0.0, hi: float = 1e9
+         ) -> tuple[float, float]:
+    """Marginile unui fragment [s, e] (timpii cuvintelor din transcript) puse în liniște: intrarea în pauza
+    dinaintea primului sunet, ieșirea în pauza de după ultimul, cu `pad` de aer (la ieșire `tail`). Dacă în
+    0,3 s nu e nicio pauză (vorbire legată), rămâne varianta veche: timpul cuvântului ± pad. lo / hi = limite
+    peste care nu se trece (cuvântul vecin care NU e în fragment)."""
+    a, b = s - pad, e + pad
+    if not ear.ok:
+        return max(a, lo), min(b, hi)
+    step = HOP
+    # intrarea: cea mai târzie clipă de liniște de la s înapoi (cel mult 0,3 s)
+    t = s + 0.03
+    while t > s - 0.3 and ear.loud(t - 0.02, t + 0.02) > 0:
+        t -= step
+    if t > s - 0.3:
+        if t >= s:      # transcriptul a pus începutul în liniște: sunetul începe de fapt mai târziu (cel mult 0,25 s)
+            t = min(t + ear.quiet_after(t, 0.25), s + 0.25)
+        run = ear.quiet_before(t, 0.5)
+        a = t - min(pad, max(run - 0.02, 0.0))
+    # ieșirea: prima clipă de liniște de la e înainte (cel mult 0,35 s)
+    t = e - 0.03
+    while t < e + 0.35 and ear.loud(t - 0.02, t + 0.02) > 0:
+        t += step
+    if t < e + 0.35:
+        if t <= e:      # transcriptul a lungit cuvântul peste pauză: sunetul s-a terminat mai devreme
+            t = max(t - ear.quiet_before(t, 0.25), e - 0.25)
+        run = ear.quiet_after(t, 0.8)
+        b = t + min(tail, max(run - 0.02, 0.0))
+    return max(a, lo), min(b, hi)
+
+
 def _near(ws: list, t: float):
     """Cuvântul din transcript cel mai aproape de momentul t (pentru mesaj)."""
     return min(ws, key=lambda w: 0 if w.start <= t <= w.end else min(abs(w.start - t), abs(w.end - t)), default=None)

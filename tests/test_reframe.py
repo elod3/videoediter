@@ -94,3 +94,34 @@ def test_auto_reframe_end_to_end(vhome, moving_face_video):
     assert abs(p.tl.duration - 6) < 0.05
     out = p.render(preview=True)
     assert probe(out["path"]).height == 960
+
+
+def test_auto_reframe_sees_a_move_after_the_last_sample(vhome, tmp_path):
+    """Omul se mută la 3,2 s, clipul se termină la 3,5: coada clipului (după ultimul eșantion de la 2 cadre/s) se
+    privește des, deci tăietura de încadrare cade pe mutare, nu cu 0,2 s înaintea ei (cadru pe locul încă gol)."""
+    import pytest
+    cv2 = pytest.importorskip("cv2")
+    from synth import face_image
+
+    from vedit.ff import run
+    from vedit.project import Project
+
+    face = face_image(tmp_path)
+    if face is None:
+        pytest.skip("fără rețea pentru imaginea de test")
+    png = tmp_path / "f.png"
+    cv2.imwrite(str(png), cv2.resize(face, (260, 260)))
+    src = tmp_path / "muta.mp4"
+    run(["-y", "-f", "lavfi", "-i", "color=c=gray:s=1280x720:r=25:d=5", "-loop", "1", "-t", "5", "-i", str(png),
+         "-f", "lavfi", "-i", "sine=f=200:d=5", "-filter_complex",
+         "[0:v][1:v]overlay=x='if(lt(t,3.2),120,900)':y=230:shortest=1[v]", "-map", "[v]", "-map", "2:a",
+         "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "-t", "5", str(src)])
+    p = Project("muta")
+    aid = p.add_asset(str(src)).split(":")[0]
+    p.add_clip(aid, 0.0, 3.5)
+    p.set_format("9:16") if hasattr(p, "set_format") else p.timeline_format("9:16")
+    p.auto_reframe()
+    last = p.tl.clips[-1]
+    assert last.crop.cx > 0.6, p.tl.view()          # finalul clipului e încadrat pe locul nou (fața la ~0,8)
+    assert p.tl.clips[0].crop.cx < 0.3
+    assert abs(last.src_in - 3.2) < 0.1, last.src_in

@@ -190,3 +190,64 @@ def test_voice_isolate_needs_demucs_and_swaps_audio(tmp_path, vhome, monkeypatch
     spec = np.abs(np.fft.rfft(x[:8000]))
     assert abs(int(spec.argmax()) - 880) < 15          # se aude vocea separată, nu tonul de 220 Hz al sursei
     assert "sunetul e din nou cel original" in p.voice_isolate(aid, off=True) and aid not in p.tl.voice
+
+
+def test_client_recipe_keeps_look_and_skeleton_not_content(vhome, talking_video):
+    from vedit.project import Project
+    from vedit.timeline import Motion
+
+    p = Project("aprobat")
+    aid = p.add_asset(talking_video).split(":")[0]
+    p.add_clip(aid, 0.0, 6.0)
+    with pytest.raises(ValueError, match="client_link"):
+        p.client_recipe("list")
+    p.client_link("client-test")
+    assert "nu are rețete" in p.client_recipe("list")
+    with p.edit() as tl:
+        tl.motion_style, tl.caption_style = "cadou", "karaoke"
+        tl.motion.append(Motion(id="m0", block="word_card", start=1.5, end=2.5,
+                                params={"word": "SECRET", "top": "prețul nostru", "tone": "accent", "enter": "hyper"}))
+    text = p.client_recipe("save", "reel-sfat")
+    assert "word_card" in text and "tone=accent" in text and "25%" in text
+    assert "SECRET" not in text and "prețul" not in text            # conținutul nu intră în rețetă
+    q = Project("urmator")
+    q.add_clip(q.add_asset(talking_video).split(":")[0], 0.0, 4.0)
+    q.client_link("client-test")
+    out = q.client_recipe("apply", "reel-sfat")
+    assert q.tl.motion_style == "cadou" and q.tl.caption_style == "karaoke" and q.tl.motion == []
+    assert "scheletul" in out and "Nu copia textele" in out
+    with pytest.raises(ValueError, match="inexistentă"):
+        q.client_recipe("show", "alta")
+    with pytest.raises(ValueError, match="numele rețetei"):
+        q.client_recipe("show", "../x")
+
+
+def test_snap_puts_edges_in_the_pause_not_on_whisper_times():
+    """Whisper dă cuvântul [2.6, 4.2] deși sunetul se termină la 4.0 și următorul începe la 5.0 (cu cuvântul lui
+    lungit înapoi până la 4.3): marginile ajung în liniște, cu aer, fără să intre în vecin."""
+    ear = cutcheck._Ear(_env(SPEECH))
+    a, b = cutcheck.snap(ear, 2.75, 4.2, 0.12, 0.12)        # intrarea dată de transcript e ÎN sunet (2.6-4.0)
+    assert 2.45 <= a <= 2.6 and ear.loud(a - 0.02, a + 0.02) == 0
+    assert 4.0 < b <= 4.2 and ear.loud(b - 0.02, b + 0.02) == 0
+    a, b = cutcheck.snap(ear, 5.0, 6.0, 0.12, 0.3)          # ultimul fragment: 0,3 s de aer la final
+    assert abs(b - 6.3) < 0.04
+    a, b = cutcheck.snap(ear, 5.0, 6.0, 0.12, 0.3, lo=4.95, hi=6.1)   # vecinul din transcript limitează
+    assert a >= 4.95 and b <= 6.1
+    flat = cutcheck._Ear(np.full(2000, -30.0, np.float32))  # voce nedespărțită de fond: rămâne ± pad
+    assert cutcheck.snap(flat, 5.0, 6.0, 0.12, 0.3) == (4.88, 6.12)
+
+
+def test_broll_edge_near_a_cut_lands_on_the_cut(vhome, talking_video):
+    from vedit.project import Project
+
+    p = Project("dublu")
+    aid = p.add_asset(talking_video).split(":")[0]
+    p.add_clip(aid, 0.0, 2.0)
+    p.add_clip(aid, 3.0, 6.0)                                # tăietură la 2.0 s
+    p.broll_add(aid, 2.1, 1.5, src_in=6.0)                   # ar începe la 3 cadre după tăietură
+    b = p.tl.broll[0]
+    assert abs(b.start - 2.0) < 1e-6
+    issues, _ = cutcheck.check(p.tl, {})
+    assert not any("două tăieturi" in i.msg for i in issues)
+    p.broll_add(aid, 3.2, 1.0, src_in=6.0)                   # departe de tăietură: neatins
+    assert abs(p.tl.broll[1].start - 3.2) < 1e-6
