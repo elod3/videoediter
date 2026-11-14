@@ -549,8 +549,16 @@ def tonemap(m: MediaInfo | None) -> str:
             "zscale=t=bt709:m=bt709:r=tv,format=yuv420p,")
 
 
+def input_lut(tl: Timeline, asset: str) -> str:
+    """LUT-ul de intrare al unui material log (color_input), înaintea oricărui grading."""
+    p = tl.inputs.get(asset)
+    if p and os.path.exists(p):
+        return "lut3d=file='" + p.replace("\\", "/").replace("'", r"\'") + "':interp=tetrahedral,"
+    return ""
+
+
 def _lut(tl: Timeline, asset: str) -> str:
-    tm = tonemap(ASSETS.get().get(asset))
+    tm = tonemap(ASSETS.get().get(asset)) + input_lut(tl, asset)
     grade = tl.grades.get(asset)
     if grade and os.path.exists(grade.lut):
         lut = grade.lut.replace("\\", "/").replace("'", r"\'")
@@ -864,8 +872,12 @@ def build_command(tl: Timeline, assets: dict[str, MediaInfo], out_path: str, *,
             filters += _animate_stage(c, k, W, H, tl.fps, add_input)
         # sunetul vine mereu din c.asset (sursa de timp); cu alt unghi, e o intrare separată
         if m.has_audio:
-            ai = f"{vi}:a" if vi is not None and not c.angle else \
-                f"{add_input(media_path(tl, c.asset, m), c.src_in, src_d)}:a"
+            voice = tl.voice.get(c.asset)
+            if voice and os.path.exists(voice):  # vocea separată (voice_isolate): același timp ca sursa
+                ai = f"{add_input(os.path.abspath(voice), c.src_in, src_d)}:a"
+            else:
+                ai = f"{vi}:a" if vi is not None and not c.angle else \
+                    f"{add_input(media_path(tl, c.asset, m), c.src_in, src_d)}:a"
             # la ramp sunetul merge cu viteza medie (aceeași durată); rampele stau de obicei pe muzică, cu clipul mut
             avg = (c.src_out - c.src_in) / c.body if c.ramp() else c.speed
             tempo = _atempo(avg) if abs(avg - 1) > 1e-6 else ""
@@ -1204,7 +1216,7 @@ def _heavy(tl: Timeline, c: Clip, assets: dict[str, MediaInfo]) -> bool:
     aid = c.angle or c.asset
     pv = c.privacy
     return bool(c.retouch or c.denoise or c.sharpen or (pv and (pv.boxes or pv.faces)) or c.bg or c.nodes
-                or c.split or tl.grades.get(aid) or (aid in assets and assets[aid].hdr))
+                or c.split or tl.grades.get(aid) or tl.inputs.get(aid) or (aid in assets and assets[aid].hdr))
 
 
 def _solo_timeline(tl: Timeline, c: Clip) -> Timeline:

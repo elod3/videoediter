@@ -136,3 +136,57 @@ def test_framing_rules():
     assert any("spațiu de privire" in m for _, m in nose.notes)
     covered = framecheck.read(_text(v, "XXXXXXXX", 480, 3.0, thick=30), v, [F(0.1, 0.4, 0.8, 0.12)])
     assert any("acoperită" in m for _, m in covered.notes)
+
+
+# ---------------- pauze cu prag automat, voce separată ----------------
+def test_silences_auto_finds_pauses_over_noise(tmp_path, vhome):
+    """Zgomot de fond la ~-34 dB (afară): pragul fix de -35 nu găsește nimic, cel automat găsește pauzele."""
+    from vedit import analyze
+    from vedit.ff import run
+    from vedit.project import Project
+
+    src = str(tmp_path / "afara.mp4")
+    voice = "0.4*sin(2*PI*220*t)*(between(t,1,3)+between(t,4.5,7)+between(t,8,9.5))"
+    run(["-y", "-f", "lavfi", "-i", "testsrc=s=320x240:r=30:d=10", "-f", "lavfi", "-i",
+         f"aevalsrc='{voice}+0.03*(random(0)*2-1)':s=48000:d=10", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+         "-c:a", "aac", "-shortest", src])
+    assert analyze.silences(src, -35, 0.5) == []
+    auto = analyze.silences_auto(src, 0.5)
+    assert len(auto) in (3, 4) and abs(auto[1][0] - 3.0) < 0.15 and abs(auto[1][1] - 4.5) < 0.15
+    p = Project("afara")
+    aid = p.add_asset(src).split(":")[0]
+    with pytest.raises(ValueError, match="noise_db=0"):
+        p.auto_cut_silence(aid, -35, 0.5, 0.1)
+    p.auto_cut_silence(aid, 0, 0.5, 0.1)
+    assert len(p.tl.clips) == 3 and 5.5 < p.tl.duration < 7.2
+
+
+def test_voice_isolate_needs_demucs_and_swaps_audio(tmp_path, vhome, monkeypatch, talking_video):
+    from vedit import edit_ops
+    from vedit.probe import probe
+    from vedit.project import Project
+
+    p = Project("voce")
+    aid = p.add_asset(talking_video).split(":")[0]
+    monkeypatch.setattr(edit_ops, "demucs_bin", lambda: None)
+    with pytest.raises(RuntimeError, match="Demucs nu e instalat"):
+        p.voice_isolate(aid)
+    # un „demucs” de test: scrie ca voce un ton de 880 Hz, cât sursa
+    fake = tmp_path / "demucs"
+    fake.write_text("#!/bin/sh\nout=$5; in=$6\nmkdir -p \"$out/htdemucs_ft/in\"\n"
+                    "ffmpeg -v error -y -f lavfi -i sine=frequency=880:duration=8 \"$out/htdemucs_ft/in/vocals.wav\"\n")
+    fake.chmod(0o755)
+    monkeypatch.setattr(edit_ops, "demucs_bin", lambda: str(fake))
+    assert "vocea separată" in p.voice_isolate(aid)
+    assert aid in p.tl.voice and abs(probe(p.tl.voice[aid]).duration - 8.0) < 0.1
+    p.add_clip(aid, 0.0, 2.0)
+    out = p.render(preview=True)["path"]
+    import subprocess
+
+    from vedit.ff import ffmpeg_bin
+    raw = subprocess.run([ffmpeg_bin(), "-v", "error", "-i", out, "-vn", "-ac", "1", "-ar", "8000", "-f", "s16le", "-"],
+                         capture_output=True).stdout
+    x = np.frombuffer(raw, np.int16).astype(float)
+    spec = np.abs(np.fft.rfft(x[:8000]))
+    assert abs(int(spec.argmax()) - 880) < 15          # se aude vocea separată, nu tonul de 220 Hz al sursei
+    assert "sunetul e din nou cel original" in p.voice_isolate(aid, off=True) and aid not in p.tl.voice

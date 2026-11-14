@@ -59,12 +59,13 @@ class ColorStats(BaseModel):
                 f"lumini {self.l_p95:.0f}) · saturație {self.chroma:.0f} · {temp}{tint} (a {a:+.1f}, b {b:+.1f})")
 
 
-def grab_frame(path: str, t: float, src_w: int, src_h: int, width: int = 160):
+def grab_frame(path: str, t: float, src_w: int, src_h: int, width: int = 160, pre: str = ""):
+    """`pre` = filtru pus înaintea micșorării (ex. LUT-ul de intrare al unui material log)."""
     import numpy as np
 
     h = max(2, int(round(width * src_h / max(src_w, 1) / 2)) * 2)
     raw = subprocess.run([ffmpeg_bin(), "-hide_banner", "-nostdin", "-loglevel", "error", "-ss", f"{t:.3f}", "-i", path,
-                          "-frames:v", "1", "-vf", f"scale={width}:{h}", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+                          "-frames:v", "1", "-vf", f"{pre}scale={width}:{h}", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
                          capture_output=True).stdout
     if len(raw) < width * h * 3:
         return None
@@ -72,13 +73,13 @@ def grab_frame(path: str, t: float, src_w: int, src_h: int, width: int = 160):
 
 
 def color_stats(path: str, duration: float, src_w: int, src_h: int, n: int = 12,
-                start: float = 0.0, end: float | None = None) -> ColorStats:
+                start: float = 0.0, end: float | None = None, pre: str = "") -> ColorStats:
     """Statistici LAB pe n cadre egal distanțate (căutare rapidă, nu decodează tot fișierul)."""
     import numpy as np
 
     end = duration if end is None else min(end, duration)
     span = max(end - start, 0.04)
-    frames = [grab_frame(path, start + span * (i + 0.5) / n, src_w, src_h) for i in range(n)]
+    frames = [grab_frame(path, start + span * (i + 0.5) / n, src_w, src_h, pre=pre) for i in range(n)]
     frames = [f for f in frames if f is not None]
     if not frames:
         raise ValueError("nu am putut citi cadre din video")
@@ -99,6 +100,13 @@ class Adjust(BaseModel):
     temperature: float = 0.0   # + cald / - rece (unități b)
     tint: float = 0.0          # + magenta / - verde (unități a)
     teal_orange: float = 0.0   # 0..1: umbre spre teal, lumini/piele spre portocaliu
+    # secundara de piele: doar nuanțele de piele (unghiul h din LAB în jur de 52°, saturație medie) se rotesc /
+    # se saturează; restul cadrului rămâne. Atenție: lemnul, cărămida și nisipul au aceeași nuanță și se mișcă odată
+    skin_hue: float = 0.0      # grade: + spre galben, - spre roșu (-15..15)
+    skin_sat: float = 1.0      # 0.5..1.5
+    # look de peliculă (print): curbă cu umăr și talpă, negru ușor ridicat, alb sub albul hârtiei, culorile saturate
+    # se închid (saturație „substractivă”), luminile își pierd culoarea
+    film: float = 0.0          # 0..1
 
 
 PRESETS: dict[str, Adjust] = {
@@ -110,7 +118,42 @@ PRESETS: dict[str, Adjust] = {
     "cinematic": Adjust(teal_orange=0.7, contrast=1.1, saturation=0.95),
     "luminos": Adjust(exposure=6, contrast=0.95, saturation=1.08),
     "editorial": Adjust(saturation=0.62, contrast=1.06, temperature=-3, tint=-1.5),  # desaturat, ușor rece
+    "film": Adjust(film=0.8, teal_orange=0.25, saturation=0.96),                      # print: umăr moale, culori dense
+    "film_cald": Adjust(film=0.8, teal_orange=0.2, temperature=4, tint=1, saturation=0.96),
 }
+
+SKIN_H, SKIN_W = 52.0, 24.0        # centrul și jumătatea ferestrei de nuanță a pielii în LAB (grade)
+
+
+def _skin_weight(L, a, b):
+    """Cât e un punct LAB „piele”: fereastră moale pe nuanță, pe saturație (8..60) și pe luminozitate (22..94)."""
+    import numpy as np
+
+    h = np.degrees(np.arctan2(b, a))
+    c = np.hypot(a, b)
+    wh = np.clip(1 - np.abs(h - SKIN_H) / SKIN_W, 0, 1)
+    wh = wh * wh * (3 - 2 * wh)
+    wc = np.clip((c - 8) / 8, 0, 1) * np.clip((60 - c) / 12, 0, 1)
+    wl = np.clip((L - 22) / 12, 0, 1) * np.clip((94 - L) / 8, 0, 1)
+    return wh * wc * wl
+
+
+def _film(L, a, b, k: float):
+    """Curba de print (tuning al nostru, pe componentele din „Digital Print Stock Design”, Kelly, SMPTE 2021):
+    contrast în tonurile medii cu umăr și talpă, negru ridicat, plafon sub alb, saturație substractivă."""
+    import numpy as np
+
+    x = np.clip(L / 100, 0, 1)
+    p = 1.0 + 0.32 * k
+    sc = x ** p / (x ** p + (1 - x) ** p + 1e-9)            # S: umăr și talpă simetrice
+    y = (0.035 * k) + sc * (1 - 0.035 * k - 0.045 * k)     # negrul urcă, albul rămâne sub plafon
+    c = np.hypot(a, b)
+    y = y - k * 0.0011 * c * y                             # culoarea saturată e mai densă (mai închisă)
+    hi = np.clip((y - 0.72) / 0.28, 0, 1)
+    lo = np.clip((0.12 - y) / 0.12, 0, 1)
+    desat = 1 - k * (0.45 * hi * hi + 0.25 * lo)           # luminile și negrul adânc își pierd culoarea
+    return np.clip(y * 100, 0, 100), a * desat, b * desat
+
 
 
 def _transfer(lab, src: ColorStats | None, ref: ColorStats | None, strength: float, adj: Adjust):
@@ -132,6 +175,14 @@ def _transfer(lab, src: ColorStats | None, ref: ColorStats | None, strength: flo
         w = np.clip((L - 50) / 40, -1, 1) * adj.teal_orange   # -1 umbre .. +1 lumini
         a = a + np.where(w < 0, 5 * w, 4 * w)                  # umbre -> verde-albastru, lumini -> cald
         b = b + np.where(w < 0, 9 * w, 8 * w)
+    if adj.film:
+        L, a, b = _film(L, a, b, min(max(adj.film, 0.0), 1.0))
+    if adj.skin_hue or adj.skin_sat != 1.0:
+        w = _skin_weight(L, a, b)
+        ang = np.radians(adj.skin_hue) * w
+        a, b = a * np.cos(ang) - b * np.sin(ang), a * np.sin(ang) + b * np.cos(ang)
+        k = 1 + w * (adj.skin_sat - 1)
+        a, b = a * k, b * k
     return np.stack([np.clip(L, 0, 100), a, b], -1)
 
 
@@ -149,6 +200,107 @@ def write_lut(path: Path, src: ColorStats | None = None, ref: ColorStats | None 
         fh.write("\n".join(f"{x:.6f} {y:.6f} {z:.6f}" for x, y, z in out))
         fh.write("\n")
     return path
+
+
+# ---------------------------------------------------------------- material log -> Rec.709
+# Curbele sunt cele publicate de producători (verificate față de colour-science, nov. 2026): Sony „Technical
+# Summary for S-Gamut3.Cine/S-Log3”, Panasonic „V-Log/V-Gamut Reference Manual”, Apple „Apple Log Profile White
+# Paper” (2023). Primarele: aceleași documente; toate cu alb D65.
+_PRIM = {
+    "rec709": ((0.640, 0.330), (0.300, 0.600), (0.150, 0.060)),
+    "sgamut3cine": ((0.766, 0.275), (0.225, 0.800), (0.089, -0.087)),
+    "sgamut3": ((0.730, 0.280), (0.140, 0.855), (0.100, -0.050)),
+    "vgamut": ((0.730, 0.280), (0.165, 0.840), (0.100, -0.030)),
+    "rec2020": ((0.708, 0.292), (0.170, 0.797), (0.131, 0.046)),
+}
+_D65 = (0.3127, 0.3290)
+LOG_PROFILES = {  # nume -> (curba, primarele, descriere)
+    "slog3": ("slog3", "sgamut3cine", "Sony S-Log3 / S-Gamut3.Cine (FX3, FX30, A7S III, A7 IV)"),
+    "slog3_sgamut3": ("slog3", "sgamut3", "Sony S-Log3 / S-Gamut3"),
+    "vlog": ("vlog", "vgamut", "Panasonic V-Log / V-Gamut (GH5/6, S5, S1H)"),
+    "applelog": ("applelog", "rec2020", "Apple Log, Rec.2020 (iPhone 15 Pro și mai noi)"),
+}
+
+
+def _rgb_to_xyz(prim) -> "np.ndarray":  # noqa: F821
+    import numpy as np
+
+    m = np.array([[x / y, 1.0, (1 - x - y) / y] for x, y in prim]).T
+    w = np.array([_D65[0] / _D65[1], 1.0, (1 - _D65[0] - _D65[1]) / _D65[1]])
+    return m * np.linalg.solve(m, w)
+
+
+def log_decode(v, curve: str):
+    """Valoarea codată (0..1, full range) -> reflectanță liniară a scenei (0,18 = gri mediu)."""
+    import numpy as np
+
+    v = np.asarray(v, dtype="float64")
+    if curve == "slog3":
+        return np.where(v >= 171.2102946929 / 1023, 10 ** ((v * 1023 - 420) / 261.5) * 0.19 - 0.01,
+                        (v * 1023 - 95) * 0.01125 / (171.2102946929 - 95))
+    if curve == "vlog":
+        return np.where(v < 0.181, (v - 0.125) / 5.6, 10 ** ((v - 0.598206) / 0.241514) - 0.00873)
+    if curve == "applelog":
+        r0, rt, c, beta, gamma, delta = -0.05641088, 0.01, 47.28711236, 0.00964052, 0.08550479, 0.69336945
+        pt = c * (rt - r0) ** 2
+        return np.where(v >= pt, 2 ** ((v - delta) / gamma) - beta,
+                        np.where(v >= 0, np.sqrt(np.clip(v, 0, None) / c) + r0, r0))
+    raise ValueError(f"curbă log necunoscută: {curve}")
+
+
+def log_to_display(rgb, profile: str):
+    """Cadru log (0..1) -> sRGB / Rec.709 de afișat: curba producătorului, primarele camerei -> Rec.709, apoi o
+    curbă de afișare neutră (gri mediu rămâne gri mediu, luminile se rotunjesc până la ~6 trepte peste gri).
+    Nu e LUT-ul de look al producătorului (s709, V709): e o conversie neutră, peste care vine gradingul."""
+    import numpy as np
+
+    curve, prim, _ = LOG_PROFILES[profile]
+    lin = log_decode(rgb, curve)
+    m = np.linalg.inv(_rgb_to_xyz(_PRIM["rec709"])) @ _rgb_to_xyz(_PRIM[prim])
+    lin = np.clip(lin @ m.T, 0, None)
+    white = 0.18 * 2 ** 6.0
+    x = lin * (1 + lin / white ** 2) / (1 + lin) * (1 + 0.18) / (1 + 0.18 / white ** 2)   # Reinhard extins, 0,18 fix
+    x = np.clip(x, 0, 1)
+    return np.where(x <= 0.0031308, 12.92 * x, 1.055 * x ** (1 / 2.4) - 0.055)
+
+
+def write_input_lut(path: Path, profile: str, size: int = 49) -> Path:
+    import numpy as np
+
+    g = np.linspace(0, 1, size)
+    b, gg, r = np.meshgrid(g, g, g, indexing="ij")
+    out = log_to_display(np.stack([r, gg, b], -1).reshape(-1, 3), profile)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "w") as fh:
+        fh.write(f'TITLE "vedit {profile}"\nLUT_3D_SIZE {size}\nDOMAIN_MIN 0 0 0\nDOMAIN_MAX 1 1 1\n')
+        fh.write("\n".join(f"{x:.6f} {y:.6f} {z:.6f}" for x, y, z in out))
+        fh.write("\n")
+    return path
+
+
+def check_cube(path: str) -> int:
+    """Un .cube 3D valid (al producătorului camerei): întoarce mărimea. Doar cifre și antetele cunoscute."""
+    import re as _re
+
+    size, rows = 0, 0
+    with open(path, encoding="utf-8", errors="strict") as fh:
+        for n, line in enumerate(fh):
+            if n > 400_000:
+                raise ValueError("LUT prea mare")
+            t = line.strip()
+            if not t or t.startswith("#") or t.startswith("TITLE"):
+                continue
+            if t.startswith("LUT_3D_SIZE"):
+                size = int(t.split()[1])
+            elif t.startswith(("DOMAIN_MIN", "DOMAIN_MAX", "LUT_3D_INPUT_RANGE")):
+                continue
+            elif _re.fullmatch(r"[-+0-9.eE]+\s+[-+0-9.eE]+\s+[-+0-9.eE]+", t):
+                rows += 1
+            else:
+                raise ValueError(f"linie necunoscută în LUT (rândul {n + 1})")
+    if not 2 <= size <= 129 or rows != size ** 3:
+        raise ValueError("nu e un LUT 3D .cube complet (LUT_3D_SIZE și numărul de rânduri nu se potrivesc)")
+    return size
 
 
 # ---------------------------------------------------------------- ritm

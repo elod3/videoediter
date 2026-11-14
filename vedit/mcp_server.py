@@ -181,13 +181,35 @@ def color_match(project: str, asset: str = "all", reference: str = "", strength:
 @tool
 def color_grade(project: str, asset: str = "all", preset: str = "", exposure: float = -999,
                 contrast: float = -999, saturation: float = -999, temperature: float = -999,
-                tint: float = -999, teal_orange: float = -999) -> str:
+                tint: float = -999, teal_orange: float = -999, skin_hue: float = -999, skin_sat: float = -999,
+                film: float = -999) -> str:
     """Grading manual, peste potrivirea cu referința (dacă există). Preseturi: cald, rece, contrast, desaturat,
-    alb_negru, cinematic, luminos. Reglaje: exposure (-20..20), contrast (0.5..1.6), saturation (0..2),
-    temperature (+cald/-rece, ~-15..15), tint (+magenta/-verde), teal_orange (0..1). -999 = neschimbat."""
+    alb_negru, cinematic, luminos, editorial, film, film_cald. Reglaje: exposure (-20..20), contrast (0.5..1.6),
+    saturation (0..2), temperature (+cald/-rece, ~-15..15), tint (+magenta/-verde), teal_orange (0..1).
+    Doar pielea: skin_hue (grade, + spre galben, - spre roșu, -15..15; color_check îți dă cifra) și skin_sat
+    (0.5..1.5); se mișcă și ce are aceeași nuanță (lemn, cărămidă). film (0..1): curbă de print cu umăr și talpă,
+    culori saturate mai dense, lumini fără culoare; halo-ul roșu de peliculă e nodul halation (clip_nodes).
+    -999 = neschimbat."""
+    if skin_hue != -999 and not -15 <= skin_hue <= 15:
+        raise ValueError("skin_hue între -15 și 15 grade")
+    if skin_sat != -999 and not 0.5 <= skin_sat <= 1.5:
+        raise ValueError("skin_sat între 0.5 și 1.5")
+    if film != -999 and not 0 <= film <= 1:
+        raise ValueError("film între 0 și 1")
     vals = dict(exposure=exposure, contrast=contrast, saturation=saturation, temperature=temperature,
-                tint=tint, teal_orange=teal_orange)
+                tint=tint, teal_orange=teal_orange, skin_hue=skin_hue, skin_sat=skin_sat, film=film)
     return Project(project).color_grade(asset, preset or None, **{k: (None if v == -999 else v) for k, v in vals.items()})
+
+
+@tool
+def color_input(project: str, asset: str = "all", profile: str = "", lut: str = "") -> str:
+    """Material filmat în log (imagine plată, gri, fără contrast: camere Sony / Panasonic, iPhone în Apple Log)
+    adus în Rec.709 ÎNAINTEA oricărui grading. profile: slog3 (S-Gamut3.Cine), slog3_sgamut3, vlog, applelog, sau
+    none (scoate). lut = calea unui .cube din proiect (LUT-ul de conversie al producătorului), în loc de profil.
+    Întreabă clientul în ce profil a filmat; nu ghici. După el: color_auto → color_grade → color_check."""
+    if lut:
+        lut = guard.check_path(lut, home() / project)
+    return Project(project).color_input(asset, profile, lut)
 
 
 @tool
@@ -219,7 +241,9 @@ def timeline_format(project: str, fmt: str = "9:16", fps: float = 0, fill: str =
 
 @tool
 def cut_silences(project: str, asset: str, noise_db: float = -35, min_silence: float = 0.5, padding: float = 0.1) -> str:
-    """Jump-cut automat: construiește timeline-ul din asset fără pauzele mai lungi de min_silence secunde."""
+    """Jump-cut automat: construiește timeline-ul din asset fără pauzele mai lungi de min_silence secunde.
+    noise_db=0 = prag automat, ales între zgomotul de fond și vocea sursei: pentru filmări afară sau în cameră
+    zgomotoasă, unde -35 dB nu găsește nicio pauză."""
     return Project(project).auto_cut_silence(asset, noise_db, min_silence, padding)
 
 
@@ -385,6 +409,15 @@ def audio_clean(project: str, asset: str = "all", preset: str = "medium") -> str
     RNNoise + lanțul de voce de podcast: cea mai bună pe telefon, în cameră cu ecou / zgomot de fond), none. Rulează întâi
     audio_check. După curățare ascultă/verifică: presetul strong poate suna metalic sau poate tăia finalul cuvintelor."""
     return Project(project).audio_clean(asset, preset)
+
+
+@tool
+def voice_isolate(project: str, asset: str, off: bool = False) -> str:
+    """Separă vocea de tot restul (vânt, trafic, muzică de fond, mulțime) cu Demucs; vocea separată devine sunetul
+    asset-ului la randare, pe aceiași timpi. Pentru filmări afară sau cu zgomot care se schimbă, unde audio_clean
+    lasă vântul sau face vocea metalică. Durează (pe laptop ~10× lungimea filmării), se face o singură dată. După el:
+    audio_clean(preset="voice") și mix_check. off=true revine la sunetul original."""
+    return Project(project).voice_isolate(asset, off)
 
 
 @tool
@@ -610,6 +643,7 @@ def clip_nodes(project: str, clip_ids: str, graph: str = "") -> str:
     nod: {"id", "type", "params"}; legătură: {"src", "dst", "port"}. Obligatoriu un nod "in" și un nod "out".
     Tipuri: color (exposure, contrast, saturation, gamma, temperature, tint), wheels (lift_/gamma_/gain_ + r g b y,
     -0.5..0.5), curves (p0..p4 0..1, channel), hue, blur (size % cadru), sharpen, glow (threshold, size, intensity),
+    halation (halou roșu de peliculă în jurul luminilor: threshold, size, intensity, warmth),
     vignette, grain, chromatic, pixelate, edges, invert, mirror, transform (zoom, x, y, rotate), window (mască elipsă:
     cx, cy, w, h, soft, invert da/nu; fără intrare), luma_mask, chroma_key (color #RRGGBB), solid (color; fără intrare),
     merge (porturi bg, fg, mask; mode normal/screen/multiply/overlay/add/lighten/darken/difference/softlight;
@@ -1060,6 +1094,14 @@ def transcript_fix(project: str, asset: str, fixes: str) -> str:
     transcript_get). '-' șterge cuvântul (Whisper a rupt unul în două: 'w130=acesta|w131=-'). Subtitrările se refac
     automat. Folosește-l înainte de livrare pe orice nume greșit."""
     return Project(project).transcript_fix(asset, fixes)
+
+
+@tool
+def numbers_check(project: str, asset: str, apply: bool = False) -> str:
+    """Verifică cifrele din transcript: fiecare e ascultată a doua oară cu modelul Whisper medium (cel small aude
+    „172” unde s-a spus „72”). Arată diferențele cu fraza auzită; apply=true le corectează (subtitrările și
+    graficele din transcript se refac). Rulează-l înainte de orice cifră pusă pe ecran: preț, procent, an, suprafață."""
+    return guard.untrusted(Project(project).numbers_check(asset, apply), f"cifrele din transcriptul lui {asset}")
 
 
 @tool

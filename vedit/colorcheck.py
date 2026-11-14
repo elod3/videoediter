@@ -102,13 +102,13 @@ def advice(r: Reading) -> list[str]:
         # pe vectorscop roșul e la ~103°, galbenul la ~167°: peste linie = spre galben, sub ea = spre roșu
         if dev > SKIN_TOL:
             out.append(f"pielea e cu {dev:.0f}° spre galben/verde față de linia pielii: pare bolnavă → "
-                       "tint spre magenta sau temperature puțin mai rece")
+                       f"color_grade(skin_hue={-min(dev * 0.8, 15):.0f}) mută doar pielea; dacă tot cadrul e verzui, tint spre magenta")
         elif dev < -SKIN_TOL:
             out.append(f"pielea e cu {-dev:.0f}° spre roșu/magenta față de linia pielii: pare congestionată → "
-                       "tint spre verde, saturația pielii mai jos")
+                       f"color_grade(skin_hue={min(-dev * 0.8, 15):.0f}) mută doar pielea; dacă tot cadrul e roz, tint spre verde")
         if r.skin_chroma is not None and r.skin_chroma > SKIN_HOT:
             out.append(f"pielea e foarte saturată ({r.skin_chroma:.2f}): pe un thumbnail poate fi voit, în video pare "
-                       "portocalie → saturation sau teal_orange mai jos")
+                       "portocalie → color_grade(skin_sat=0.85) sau teal_orange mai jos")
     if r.quadrants < 2 and r.chroma > 0.03:
         out.append("toată culoarea stă într-un singur cadran: cadru plat, fără separare → răcește umbrele / "
                    "încălzește luminile (teal_orange), dacă nu e o lume monocromă voită")

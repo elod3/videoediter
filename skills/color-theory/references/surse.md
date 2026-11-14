@@ -17,3 +17,10 @@ gândire, nu lege).
 | Colorfulness și contrastul nu aduc vizualizări în cadrul aceluiași canal | Hitfactor Labs (2026), github.com/HitFactorApp/youtube-thumbnail-color-contrast-study | măsurat |
 | Fața crește cu performanța, contrastul nu; ~o treime din cadru; evită roșul / albul / negrul YouTube | vidIQ Research, „YouTube Thumbnail Study: What 500 Breakout Thumbnails Reveal” (2026) | măsurat (ultima recomandare: părerea lor) |
 | Ce fac 11 canale mari (separarea subiectului, ~28%, piele pe albastru) | măsurătoarea noastră, `thumbnails-masurat.md` | măsurat |
+| Curba S-Log3 (prag 0,01125, pantă 261,5, coduri 95 / 420 pentru negru / gri 18%) și primarele S-Gamut3 / S-Gamut3.Cine | Sony, „Technical Summary for S-Gamut3.Cine/S-Log3 and S-Gamut3/S-Log3”; verificat față de colour-science (github.com/colour-science/colour) | standard |
+| Curba V-Log (cut 0,01 / 0,181, b 0,00873, c 0,241514, d 0,598206) și primarele V-Gamut | Panasonic, „V-Log/V-Gamut Reference Manual”; verificat față de colour-science | standard |
+| Curba Apple Log (R0, Rt, c, β, γ, δ), primare Rec.2020 | Apple, „Apple Log Profile White Paper” (2023), prin colour-science; Apple Log 2 nu e acoperit | standard |
+| Curba de afișare de după conversie (Reinhard extins, gri 18% fix, alb la 6 trepte peste gri) | alegerea noastră: conversie neutră, nu look-ul producătorului | al nostru |
+| Componentele unui print: curbă de contrast cu talpă și umăr, plafon, punct de negru, split-tone | Cullen Kelly, „Digital Print Stock Design: A Framework for the Post-Film Era”, SMPTE 2021 (rezumatul); constantele din `style._film` sunt reglajul nostru | meserie + al nostru |
+| Halation: lumina reflectată de suport expune din spate stratul sensibil la roșu; halou roșu spre portocaliu-auriu, vizibil pe partea întunecată a marginilor de contrast | Dehancer, „Halation and its simulation” (blog.dehancer.com/articles/halation); digitalproduction.com (2024) | meserie |
+| Fereastra de nuanță a pielii în LAB (centru 52°, ±24°) | reglajul nostru, verificat pe pielea / cerul / iarba din `tests/test_color_pro.py` | al nostru |

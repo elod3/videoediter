@@ -6,6 +6,7 @@ Fiecare cuvânt primește un id stabil (w0, w1, ...). Agentul editează textul
 from __future__ import annotations
 
 import os
+import re
 
 from pydantic import BaseModel
 
@@ -97,3 +98,54 @@ def transcribe(path: str, model_size: str = "small", language: str | None = None
         t0 += chunk
         del audio, raw
     return Transcript(language=lang or "", words=words)
+
+
+NUMBER = re.compile(r"\d")
+
+
+def relisten(path: str, spans: list[tuple[float, float]], model_size: str = "medium",
+             language: str | None = None) -> list[list[Word]]:
+    """Fragmentele [a, b) ascultate din nou cu un model mai mare: câte o listă de cuvinte (timpi din sursă) pe
+    fragment. Pentru cifre: modelul small aude „172” unde s-a spus „72” (măsurat pe Alin, nov. 2026)."""
+    import subprocess
+
+    import numpy as np
+    from faster_whisper import WhisperModel
+
+    from .ff import ffmpeg_bin
+
+    model = WhisperModel(model_size, device="auto", compute_type="auto")
+    out = []
+    for a, b in spans:
+        raw = subprocess.run([ffmpeg_bin(), "-hide_banner", "-nostdin", "-loglevel", "error", "-ss", f"{a:.3f}",
+                              "-t", f"{b - a:.3f}", "-i", path, "-vn", "-ac", "1", "-ar", "16000", "-f", "f32le", "-"],
+                             capture_output=True, check=True).stdout
+        audio = np.frombuffer(raw, np.float32)
+        ws: list[Word] = []
+        if len(audio) >= 1600:
+            segments, _ = model.transcribe(audio, language=language, word_timestamps=True, vad_filter=False,
+                                           condition_on_previous_text=False)
+            for seg in segments:
+                for w in seg.words or []:
+                    ws.append(Word(i=len(ws), start=round(a + w.start, 3), end=round(a + w.end, 3), text=w.word.strip()))
+        out.append(ws)
+    return out
+
+
+def number_spans(tr: Transcript, before: float = 2.5, after: float = 1.5) -> list[tuple[float, float, list[Word]]]:
+    """Ferestrele din jurul cuvintelor cu cifre (cele apropiate se unesc): (a, b, cuvintele cu cifre din ea)."""
+    out: list[tuple[float, float, list[Word]]] = []
+    for w in tr.words:
+        if not NUMBER.search(w.text):
+            continue
+        a, b = max(w.start - before, 0.0), w.end + after
+        if out and a <= out[-1][1]:
+            out[-1] = (out[-1][0], b, out[-1][2] + [w])
+        else:
+            out.append((a, b, [w]))
+    return out
+
+
+def digits(text: str) -> str:
+    """Doar cifrele unui cuvânt: „25.000” și „25000” sunt același număr, „172” și „72” nu."""
+    return re.sub(r"\D", "", text)

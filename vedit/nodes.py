@@ -62,6 +62,12 @@ CATALOG: dict[str, dict] = {
         "size": {"min": 0.1, "max": 10, "def": 2, "label": "rază (% din cadru)", "anim": True},
         "intensity": {"min": 0, "max": 1, "def": 0.6, "label": "intensitate", "anim": True},
     }},
+    "halation": {"label": "Halation (halou roșu de peliculă)", "cat": "detaliu", "inputs": ["in"], "params": {
+        "threshold": {"min": 0.4, "max": 1, "def": 0.78, "label": "prag de lumină"},
+        "size": {"min": 0.1, "max": 6, "def": 1.2, "label": "rază (% din cadru)"},
+        "intensity": {"min": 0, "max": 1, "def": 0.45, "label": "intensitate"},
+        "warmth": {"min": 0, "max": 1, "def": 0.3, "label": "roșu (0) → portocaliu-auriu (1)"},
+    }},
     # ---- stil ----
     "vignette": {"label": "Vignetă", "cat": "stil", "inputs": ["in"], "params": {
         "amount": {"min": 0, "max": 1, "def": 0.5, "label": "intensitate", "anim": True},
@@ -405,6 +411,21 @@ def _node(cx: _Ctx, kind: str, params: dict, anim: dict, ins: dict[str, str], ou
                          + f"gblur@{inst}b=sigma={_num(sig(get('size')))}[{g}]")
         cx.chains.append(f"[{a}][{g}]" + get.cmd(f"blend@{inst}m", {"all_opacity": ("intensity", lambda v: v)})
                          + f"blend@{inst}m=all_mode=screen:all_opacity={_num(get('intensity'))}[{out}]")
+        return
+    elif kind == "halation":
+        # lumina puternică trece prin emulsie, se întoarce din suportul peliculei și expune din spate stratul
+        # sensibil la roșu (cel mai aproape de suport): halou roșu-portocaliu în jurul luminilor, vizibil pe
+        # partea întunecată a marginilor de contrast (de aceea amestecul e „screen”)
+        a, b, g = cx.tmp(), cx.tmp(), cx.tmp()
+        t, w = get("threshold"), get("warmth")
+        lut = f"'if(gt(val,{_num(t)}*maxval),(val-{_num(t)}*maxval)/(1-{_num(t)}),0)'"
+        gr = 0.10 + 0.40 * w                                  # cât din lumină ajunge și în stratul de verde
+        mix = (f"colorchannelmixer=rr=0.45:rg=0.45:rb=0.10:gr={_num(0.45 * gr)}:gg={_num(0.45 * gr)}:gb={_num(0.10 * gr)}"
+               ":br=0:bg=0:bb=0")
+        cx.chains.append(f"[{i}]format=gbrp,split[{a}][{b}]")
+        cx.chains.append(f"[{b}]lutrgb=r={lut}:g={lut}:b={lut},{mix},"
+                         f"gblur=sigma={_num(max(0.01, short * get('size') / 100))}[{g}]")
+        cx.chains.append(f"[{a}][{g}]blend=all_mode=screen:all_opacity={_num(get('intensity'))}[{out}]")
         return
     elif kind == "vignette":
         frame = ":eval=frame" if get.animated("amount") else ""

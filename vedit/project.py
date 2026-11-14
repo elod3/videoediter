@@ -576,6 +576,12 @@ class Project(EditOps):
         m = self._asset(aid)
         if not m.has_video:
             raise ValueError(f"{aid} nu are video")
+        inp = self.tl.inputs.get(aid)
+        if inp:  # material log: statisticile se iau DUPĂ conversie, altfel potrivirea s-ar face pe imaginea plată
+            from .render import input_lut
+
+            return self._cache(aid, f"color_{Path(inp).stem}", lambda: color_stats(
+                m.path, m.duration, m.width, m.height, pre=input_lut(self.tl, aid)).model_dump())
         return self._cache(aid, "color", lambda: color_stats(m.path, m.duration, m.width, m.height).model_dump())
 
     def style_profile(self, aid: str) -> dict:
@@ -716,6 +722,43 @@ class Project(EditOps):
             done.append(a)
         return f"grading actualizat pe {', '.join(done)}: preset={preset or '-'} {adjust or ''}".strip()
 
+    def color_input(self, aid: str = "all", profile: str = "", lut: str = "") -> str:
+        """Materialul log (plat, gri) adus în Rec.709 înaintea gradingului: profil încorporat sau LUT-ul
+        producătorului (.cube din proiect). profile="none" scoate conversia."""
+        from . import style
+
+        srcs = self._video_sources(aid)
+        if profile == "none":
+            with self.edit() as tl:
+                for a in srcs:
+                    tl.inputs.pop(a, None)
+            return f"conversia de intrare scoasă de pe {', '.join(srcs)}"
+        if bool(profile) == bool(lut):
+            raise ValueError("dă profile (" + ", ".join(style.LOG_PROFILES) + ") SAU lut (un .cube din proiect)")
+        luts = self.dir / "luts"
+        if profile:
+            if profile not in style.LOG_PROFILES:
+                raise ValueError(f"profil necunoscut; disponibile: {', '.join(style.LOG_PROFILES)}, none")
+            out = luts / f"in_{profile}.cube"
+            if not out.exists():
+                style.write_input_lut(out, profile)
+            label = style.LOG_PROFILES[profile][2]
+        else:
+            size = style.check_cube(lut)
+            out = luts / ("in_" + re.sub(r"[^A-Za-z0-9_-]+", "_", Path(lut).stem)[:40] + ".cube")
+            luts.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(lut, out)
+            label = f"LUT {Path(lut).name} ({size}³)"
+        with self.edit() as tl:
+            for a in srcs:
+                tl.inputs[a] = str(out.resolve())
+        redo = [a for a in srcs if a in self.tl.grades]     # gradingul existent era măsurat pe imaginea plată
+        for a in redo:
+            g = self.tl.grades[a]
+            self._bake_grade(a, g.reference, g.strength, g.adjust, g.preset)
+        return (f"intrare {label} pe {', '.join(srcs)}" + (f"; grading refăcut pe {', '.join(redo)}" if redo else "")
+                + ". Urmează color_auto, apoi color_check pe un cadru cu fața")
+
     def color_reset(self, aid: str = "all") -> str:
         with self.edit() as tl:
             for a in (list(tl.grades) if aid == "all" else [aid]):
@@ -765,8 +808,15 @@ class Project(EditOps):
     def auto_cut_silence(self, aid: str, noise_db: float = -35, min_silence: float = 0.5,
                          padding: float = 0.1) -> str:
         m = self._asset(aid)
-        sil = self._cache(aid, f"silence_{noise_db}_{min_silence}", lambda: analyze.silences(m.path, noise_db, min_silence))
-        keep = analyze.speech_ranges(m.duration, [tuple(x) for x in sil], padding)
+        if noise_db >= 0:  # prag ales după sursă: între zgomotul de fond și voce (filmări afară, cameră zgomotoasă)
+            sil = self._cache(aid, f"silence_auto_{min_silence}", lambda: analyze.silences_auto(m.path, min_silence))
+        else:
+            sil = self._cache(aid, f"silence_{noise_db}_{min_silence}", lambda: analyze.silences(m.path, noise_db, min_silence))
+            if not sil and m.duration >= 5 and analyze.silences_auto(m.path, min_silence):
+                raise ValueError(f"nicio pauză sub {noise_db:g} dB, dar sursa are pauze peste zgomotul ei de fond "
+                                 "(filmare afară / zgomot): rulează cut_silences cu noise_db=0 (prag automat)")
+        # cu prag automat, un pocnet sau o rafală între două pauze iese ca fragment de sub 0,4 s: nu e vorbire
+        keep = analyze.speech_ranges(m.duration, [tuple(x) for x in sil], padding, 0.4 if noise_db >= 0 else 0.25)
         if any(c.asset == aid for c in self.tl.clips):
             # montajul există deja (keep_words, highlights): scoatem pauzele DOAR din ce e în montaj,
             # nu reconstruim tot clipul sursă (un interviu de 40 de minute ar reapărea întreg)
@@ -1444,7 +1494,7 @@ class Project(EditOps):
             if f and brand not in Path(f).resolve().parents:
                 raise PermissionError("fișierele de brand trebuie să fie în <proiect>/brand (folosește brand_logo / brand_captions)")
         luts = (self.dir / "luts").resolve()
-        for f, root in [(g.lut, luts) for g in tl.grades.values()] + [(f, cache) for f in tl.stabilized.values()] \
+        for f, root in [(g.lut, luts) for g in tl.grades.values()] + [(f, luts) for f in tl.inputs.values()] + [(f, cache) for f in [*tl.stabilized.values(), *tl.voice.values()]] \
                 + [(f, cache) for f in [*tl.mattes.values(), *tl.face_masks.values()]]:
             if f and root not in Path(f).resolve().parents:
                 raise PermissionError("LUT-urile (<proiect>/luts) și clipurile stabilizate (<proiect>/cache) se fac "
@@ -1459,7 +1509,7 @@ class Project(EditOps):
 
         used = {c.asset for c in tl.clips} | {c.angle for c in tl.clips if c.angle} \
             | {a for c in tl.clips if c.split for a in c.split.angles} | {x.asset for x in tl.broll} \
-            | {x.kind for x in tl.sfx if x.kind not in SFX_KINDS} | set(tl.stabilized) | set(tl.grades) \
+            | {x.kind for x in tl.sfx if x.kind not in SFX_KINDS} | set(tl.stabilized) | set(tl.voice) | set(tl.grades) | set(tl.inputs) \
             | set(tl.mattes) | set(tl.face_masks) | {c.bg.value for c in tl.clips if c.bg and c.bg.mode == "asset"}
         if tl.music:
             used.add(tl.music.asset)

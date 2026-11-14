@@ -27,6 +27,34 @@ def silences(path: str, noise_db: float = -35.0, min_dur: float = 0.4) -> list[R
     return out
 
 
+def silences_auto(path: str, min_dur: float = 0.4) -> list[Range]:
+    """Pauzele găsite față de sursa însăși: pragul stă la 40% din drumul dintre zgomotul de fond și voce. Un prag fix
+    (-35 dB) nu găsește nimic într-o filmare de afară, unde fondul e la -36 dB și vocea la -18."""
+    import numpy as np
+
+    from .cutcheck import HOP, envelope
+
+    env = envelope(path)
+    if len(env) < 50:
+        return []
+    floor, ref = float(np.percentile(env, 15)), float(np.percentile(env, 92))
+    if ref - floor < 8:          # vocea nu se desparte de fond: nu ghicim
+        return []
+    quiet = env < floor + 0.4 * (ref - floor)
+    # o respirație sau un pocnet scurt (sub 60 ms) nu întrerupe pauza
+    k = int(0.06 / HOP)
+    loud = ~quiet
+    keep = np.convolve(loud.astype(np.int16), np.ones(k, np.int16), "same") >= k
+    loud = np.convolve(keep.astype(np.int16), np.ones(k, np.int16), "same") > 0
+    quiet = ~loud
+    out: list[Range] = []
+    edges = np.flatnonzero(np.diff(np.concatenate([[0], quiet.astype(np.int8), [0]])))
+    for a, b in zip(edges[::2], edges[1::2]):
+        if (b - a) * HOP >= min_dur:
+            out.append((round(float(a * HOP), 3), round(float(b * HOP), 3)))
+    return out
+
+
 def speech_ranges(duration: float, silence: list[Range], padding: float = 0.08, min_keep: float = 0.25) -> list[Range]:
     """Inversul liniștii: intervalele de păstrat, cu puțin padding ca să nu tai silabe."""
     keep: list[Range] = []

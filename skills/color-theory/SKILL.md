@@ -1,6 +1,6 @@
 ---
 name: color-theory
-description: Teoria culorii și a contrastului aplicată în vedit, ca la un colorist și un director de imagine. Acoperă valoarea (luminozitatea) ca prim contrast, cele 7 contraste ale lui Itten în video, lumina la filmare (key/fill, key/fundal), ordinea de grading (expunere → contrast → balans → look), tonul pielii pe vectorscop, separarea culorilor, paleta în motion graphics (60/30/10, un accent), color script-ul pe tot clipul și contrastul în thumbnailuri (măsurat pe 132 de thumbnailuri de la 11 canale mari + studiile vidIQ și Hitfactor). Verificarea se face cu `color_check`. Citește-l ÎNAINTE de color_auto / color_grade / color_match, de alegerea unui look sau a culorilor de motion, de orice thumbnail, și când un cadru „arată plat / ieftin / spălat / prea saturat” sau pielea arată „bolnavă / portocalie”.
+description: Teoria culorii și a contrastului aplicată în vedit, ca la un colorist și un director de imagine. Acoperă valoarea (luminozitatea) ca prim contrast, cele 7 contraste ale lui Itten în video, lumina la filmare (key/fill, key/fundal), ordinea de grading (conversia din log → expunere → contrast → balans → look), tonul pielii pe vectorscop și secundara de piele, look-ul de peliculă (curba de print, halation), separarea culorilor, paleta în motion graphics (60/30/10, un accent), color script-ul pe tot clipul și contrastul în thumbnailuri (măsurat pe 132 de thumbnailuri de la 11 canale mari + studiile vidIQ și Hitfactor). Verificarea se face cu `color_check`. Citește-l ÎNAINTE de color_input / color_auto / color_grade / color_match, de alegerea unui look sau a culorilor de motion, de orice thumbnail, și când un cadru „arată plat / ieftin / spălat / prea saturat” sau pielea arată „bolnavă / portocalie”.
 ---
 
 # Teoria culorii și a contrastului
@@ -70,6 +70,39 @@ Kelly: masa de culoare de pe vectorscop să ocupe **cel puțin două cadrane** (
 **Nu supra-satura.** Cu cât saturezi mai mult, cu atât orice dezechilibru de balans se vede mai tare. Mai bine
 separare (cald vs rece) decât saturație peste tot.
 
+### Materialul log: întâi conversia
+
+O filmare plată, gri, fără contrast (Sony S-Log3, Panasonic V-Log, iPhone în Apple Log) nu e „spălată”: e codată
+logaritmic ca să păstreze luminile și umbrele. Nu o repari cu contrast și saturație. Pasul zero, înaintea
+normalizării: `color_input(asset, profile="slog3" | "slog3_sgamut3" | "vlog" | "applelog")`, sau
+`color_input(asset, lut="cale.cube")` cu LUT-ul de conversie al producătorului. Întreabă clientul în ce profil a
+filmat; două profile greșite arată amândouă „aproape bine”. Conversia încorporată e neutră (gri mediu rămâne gri
+mediu, luminile se rotunjesc), nu look-ul producătorului (s709, V709). HDR-ul de telefon (HLG, Dolby Vision) se
+convertește singur, fără `color_input`.
+
+### Secundara de piele
+
+Când doar pielea e greșită (restul cadrului arată bine), nu muta tot cadrul cu `tint`: mută doar nuanțele de piele.
+`color_check` îți dă cifra: `color_grade(skin_hue=-6)` rotește pielea cu 6° spre roșu, `skin_hue=+6` spre galben;
+`skin_sat=0.85` o stinge când e portocalie. Mișcări mici: peste ±10° pielea începe să arate vopsită. Fereastra e
+pe nuanță, nu pe formă, deci lemnul, cărămida, nisipul și un perete bej se mișcă odată cu pielea: verifică
+`timeline_frame` după.
+
+### Look-ul de peliculă
+
+Ce face un print de film, pe componente (Kelly, „Digital Print Stock Design”): o curbă de contrast cu **talpă**
+(umbrele se strâng lin, negrul nu e chiar negru) și **umăr** (luminile se rotunjesc, albul rămâne sub albul
+ecranului), culorile saturate ies mai **dense** (mai închise, nu mai aprinse), iar luminile își pierd culoarea.
+- `color_grade(preset="film")` sau `film=0.5..1` peste gradingul tău (`film_cald` pentru piele și interior);
+- **halation**: lumina puternică trece prin emulsie, se întoarce din suportul peliculei și expune din spate
+  stratul de roșu. Rezultatul e un halou roșu-portocaliu în jurul luminilor, vizibil pe partea întunecată a
+  marginii. Nodul `halation` (`clip_nodes`: in → halation → out; `threshold`, `size`, `intensity`, `warmth`). Se
+  vede pe ferestre, becuri, reflexii, contururi în contralumină. Pe un cadru fără lumini tari nu face nimic, și
+  așa trebuie;
+- granulația: overlay-ul real `grain` (`overlay_add`), nu zgomotul sintetic.
+Look-ul de film vine **după** normalizare și balans, niciodată în locul lor. Și e un look pe tot clipul, nu pe un
+cadru.
+
 ## 5. Ochiul minte
 
 Adaptarea cromatică: după 30 de secunde pe un cadru cald, ochiul îl vede neutru. De aceea coloriștii lucrează
@@ -138,6 +171,6 @@ singur accent pentru ierarhie.
 2. Testul alb-negru: desaturează cadrul (`frames_look` pe un render `alb_negru`). Se vede subiectul?
 3. Thumbnailul la 360 px lățime, lângă alte thumbnailuri din nișă: iese în evidență?
 
-**Semnele unei culori „ieftine”**: totul saturat egal; teal-orange împins până pielea devine portocalie;
+**Semnele unei culori „ieftine”**: material log „reparat” cu contrast și saturație în loc de conversie; totul saturat egal; teal-orange împins până pielea devine portocalie;
 negrul ridicat și cețos fără motiv; trei accente în același cadru; paleta de motion care nu are nimic din
 cadrul filmat; text colorat fără contrast de luminozitate; fiecare scenă cu alt look.

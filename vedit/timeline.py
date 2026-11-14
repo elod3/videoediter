@@ -513,6 +513,7 @@ class Timeline(BaseModel):
     visualizer: Visualizer | None = None
     loudness_lufs: float = -14.0  # -14 pt TikTok/YT/IG
     grades: dict[str, Grade] = {}  # asset -> grading
+    inputs: dict[str, str] = {}    # asset -> LUT de intrare (.cube în <proiect>/luts): material log -> Rec.709
     broll: list[BRoll] = []        # pista V2
     overlays: list[Overlay] = []   # overlay-uri de editor (light leak, film burn, grain...), peste V1 + V2
     audio_fx: dict[str, dict] = {}  # asset -> {"preset", "noise_db"} curățare audio (vezi vedit.audiofx)
@@ -527,6 +528,7 @@ class Timeline(BaseModel):
     beat_fx: list[BeatFx] = []     # pulsuri pe beat (flash / punch / rgb) peste montaj
     sync: dict[str, float] = {}    # multicam: timp_asset = timp_referință + sync[asset] (vezi multicam.py)
     stabilized: dict[str, str] = {}  # asset -> fișier stabilizat (vidstab), folosit la randare în locul sursei
+    voice: dict[str, str] = {}       # asset -> vocea separată de zgomot și muzică (voice_isolate), sunetul lui la randare
     mattes: dict[str, str] = {}      # asset -> masca persoanei (video gri, segment.py), pentru Clip.bg
     face_masks: dict[str, str] = {}  # asset -> masca fețelor de ascuns (video gri, privacy.py), Clip.privacy
     skin_masks: dict[str, str] = {}  # asset -> masca tuturor fețelor, pentru Clip.retouch
@@ -640,6 +642,8 @@ class Timeline(BaseModel):
             rows.append("sync " + " ".join(f"{a}{o:+.3f}s" for a, o in self.sync.items()))
         if self.stabilized:
             rows.append("stabilizat: " + ", ".join(self.stabilized))
+        if self.voice:
+            rows.append("voce separată: " + ", ".join(self.voice))
         if self.narration:
             rows.append(f"A3 voice-over {self.narration.asset} de la {self.narration.start:.2f}s")
         if self.visualizer:

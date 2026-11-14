@@ -122,6 +122,15 @@ def _parse_effects(v) -> list:
     return out
 
 
+def demucs_bin() -> str | None:
+    """Demucs: VEDIT_DEMUCS, PATH sau ~/.local/opt/demucs-venv (instalat separat: aduce PyTorch, nu intră în vedit)."""
+    for c in (os.environ.get("VEDIT_DEMUCS"), shutil.which("demucs"),
+              str(Path.home() / ".local/opt/demucs-venv/bin/demucs")):
+        if c and os.path.isfile(c) and os.access(c, os.X_OK):
+            return c
+    return None
+
+
 def time_now() -> str:
     import time
 
@@ -278,6 +287,57 @@ class EditOps:
         with self.edit() as tl:
             tl.stabilized[aid] = str(out.resolve())
         return f"{aid}: stabilizat (smoothing {smoothing}); marginile se decupează ușor (optzoom)"
+
+    def voice_isolate(self, aid: str, off: bool = False) -> str:
+        """Vocea separată de vânt, trafic, muzică de fond (Demucs htdemucs_ft): fișierul rezultat devine sunetul
+        asset-ului la randare. Mai bun decât reducerea de zgomot când zgomotul nu e constant."""
+        import subprocess
+        import tempfile
+
+        from . import analyze
+        from .ff import run
+
+        m = self._asset(aid)
+        if not m.has_audio:
+            raise ValueError(f"{aid} nu are sunet")
+        if off:
+            with self.edit() as tl:
+                tl.voice.pop(aid, None)
+            return f"{aid}: vocea separată scoasă, sunetul e din nou cel original"
+        exe = demucs_bin()
+        if exe is None:
+            raise RuntimeError("Demucs nu e instalat: python -m venv ~/.local/opt/demucs-venv && "
+                               "~/.local/opt/demucs-venv/bin/pip install demucs (sau VEDIT_DEMUCS=calea către demucs)")
+        out = self.dir / "cache" / f"{aid}.voice.m4a"
+        if not out.exists():
+            with tempfile.TemporaryDirectory(prefix="vedit_voice_") as d:
+                wav = os.path.join(d, "in.wav")
+                run(["-y", "-i", os.path.abspath(m.path), "-vn", "-ac", "2", "-ar", "44100", wav], timeout=1800)
+                r = subprocess.run([exe, "--two-stems=vocals", "-n", "htdemucs_ft", "-o", d, wav],
+                                   capture_output=True, text=True, timeout=max(1800, int(m.duration * 30)))
+                voc = Path(d) / "htdemucs_ft" / "in" / "vocals.wav"
+                if r.returncode or not voc.exists():
+                    raise RuntimeError("Demucs a eșuat: " + (r.stderr or r.stdout).strip()[-300:])
+                tmp = out.with_name(f".{out.name}")
+                # aceeași durată ca sursa (apad + tăiere), ca timpii din transcript să rămână buni
+                run(["-y", "-i", str(voc), "-af", f"apad,atrim=0:{m.duration:.3f}", "-c:a", "aac", "-b:a", "256k",
+                     "-f", "mp4", str(tmp)], timeout=1800)
+                tmp.replace(out)
+        sil = analyze.silences_auto(m.path, 0.3)
+        with self.edit() as tl:
+            tl.voice[aid] = str(out.resolve())
+            tl.audio_fx.pop(aid, None)      # reducerea de zgomot era calibrată pe sunetul vechi
+        note = ""
+        if sil:  # nivelul tipic din pauze (mediana anvelopei: marginile pauzelor țin cozi de cuvinte)
+            from .cutcheck import HOP, envelope
+
+            def pauses(path: str) -> float:
+                e = envelope(path)
+                return float(np.median(np.concatenate([e[int(x / HOP):int(y / HOP)] for x, y in sil])))
+
+            note = f"; zgomotul din pauze {pauses(m.path):.0f} → {pauses(str(out)):.0f} dBFS"
+        return (f"{aid}: vocea separată e sunetul lui la randare{note}. Peste ea: audio_clean(preset=\"voice\") "
+                "pentru EQ și compresor; ascultă un preview (consoanele pot ieși moi)")
 
     def _matte(self, aid: str, spans: list[tuple[float, float]], keep: str = "subject") -> str:
         """Masca persoanei pentru asset, doar pe intervalele `spans` din sursă (bucăți de 10 s refolosite; restul
@@ -1667,6 +1727,43 @@ class EditOps:
         return f"sfx automat: {summary}\n{self.tl.view()}"
 
     # ------------------------------------------------------------------ corecturi de text
+    def numbers_check(self, asset: str, apply: bool = False, model: str = "medium") -> str:
+        """Cifrele din transcript, ascultate a doua oară cu un model mai mare. Unde cele două nu se potrivesc, arată
+        ambele variante; apply=True corectează cuvintele la care numărul de cifre din fereastră e același."""
+        from . import transcribe as T
+
+        tr = self.transcript(asset)
+        spans = T.number_spans(tr)
+        if not spans:
+            return "nicio cifră în transcript"
+        heard = T.relisten(self._asset(asset).path, [(a, b) for a, b, _ in spans], model, tr.language or None)
+        rows, fixes = [], []
+        for (a, b, ws), again in zip(spans, heard):
+            # doar cifrele care cad în jurul cuvintelor noastre (fereastra are margini de context)
+            lo, hi = ws[0].start - 0.6, ws[-1].end + 0.6
+            nums = [w for w in again if T.NUMBER.search(w.text) and lo <= w.start <= hi]
+            ours, theirs = [T.digits(w.text) for w in ws], [T.digits(w.text) for w in nums]
+            if ours == theirs:
+                continue
+            said = " ".join(w.text for w in again)[:90]
+            if len(ours) == len(theirs):
+                for w, n in zip(ws, nums):
+                    if T.digits(w.text) != T.digits(n.text):
+                        rows.append(f"w{w.i} [{w.start:.2f}s] „{w.text}” · {model} aude „{n.text}” (în: „{said}”)")
+                        fixes.append(f"w{w.i}={n.text}")
+            else:
+                rows.append(f"w{ws[0].i}-w{ws[-1].i} [{a:.1f}-{b:.1f}s] „{' '.join(w.text for w in ws)}” · {model} aude "
+                            f"„{said}”: alt număr de cifre, verifică de mână")
+        if not rows:
+            return f"{sum(len(ws) for _, _, ws in spans)} cifre verificate cu {model}: toate la fel"
+        head = f"{len(rows)} diferențe la cifre (din {sum(len(ws) for _, _, ws in spans)}):"
+        if apply and fixes:
+            self.transcript_fix(asset, "|".join(fixes))
+            head = f"{len(fixes)} cifre corectate după {model}; " + head
+        elif fixes:
+            head += f" corectează cu transcript_fix(\"{'|'.join(fixes)}\") sau numbers_check(apply=true)"
+        return head + "\n" + "\n".join(rows)
+
     def transcript_fix(self, asset: str, fixes: str) -> str:
         """Corectează cuvinte transcrise greșit (nume, branduri): 'w12=Mihai|w40=vedit'. Subtitrările făcute din
         acest transcript se refac automat, cu același stil."""
