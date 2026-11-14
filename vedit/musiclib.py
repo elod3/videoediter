@@ -14,6 +14,7 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -109,6 +110,16 @@ def search(mood: str = "", query: str = "", bpm_min: int = 0, bpm_max: int = 0, 
 
 
 def get(track_id: str) -> dict:
+    # audio_search dă `music:incompetech/Piesa.mp3`: aceeași piesă ca `km:Piesa`, ca să ajungă cu tot cu licență
+    if track_id.startswith("music:"):
+        rel = track_id.removeprefix("music:")
+        if rel.startswith("incompetech/"):
+            track_id = "km:" + Path(rel).stem
+        else:
+            for p in own():
+                if Path(p["path"]).name == Path(rel).name:
+                    return p
+            raise ValueError(f"{track_id}: fișier fără licență în catalog (importă-l cu vedit-music import --license)")
     for p in catalog():
         if p["id"] == track_id:
             return p
@@ -133,6 +144,28 @@ def fetch(track: dict) -> Path:
     tmp.write_bytes(data)
     tmp.replace(dest)
     return dest
+
+
+def fetch_all(delay: float = 1.0, limit: int = 0, log=print) -> dict:
+    """Tot catalogul pe disc, ca `vedit-listen index` să-l poată căuta după cum sună. Se reia de unde a rămas."""
+    done = failed = 0
+    tracks = [t for t in catalog() if t["source"] == "incompetech"]
+    for t in tracks:
+        if limit and done >= limit:
+            break
+        dest = lib_dir() / "incompetech" / t["file"]
+        if dest.exists() and dest.stat().st_size > 50_000:
+            continue
+        try:
+            fetch(t)
+            done += 1
+            if done % 50 == 0:
+                log(f"  {done} piese noi")
+        except Exception as e:  # o piesă lipsă de pe server nu oprește restul
+            failed += 1
+            log(f"  sar peste {t['file']}: {e}")
+        time.sleep(delay)
+    return {"new": done, "failed": failed, "total": len(tracks)}
 
 
 def import_dir(folder: Path, license_: str, credit: str = "", log=print) -> int:
@@ -178,7 +211,13 @@ def main(argv: list[str] | None = None) -> int:
     i.add_argument("folder")
     i.add_argument("--license", required=True)
     i.add_argument("--credit", default="", help="textul de credit, dacă licența îl cere")
+    f = sub.add_parser("fetch-all", help="descarcă tot catalogul (se reia de unde a rămas)")
+    f.add_argument("--delay", type=float, default=1.0)
+    f.add_argument("--limit", type=int, default=0)
     a = ap.parse_args(argv)
+    if a.cmd == "fetch-all":
+        print(fetch_all(a.delay, a.limit))
+        return 0
     if a.cmd == "import":
         import_dir(Path(a.folder).expanduser(), a.license, a.credit)
         return 0

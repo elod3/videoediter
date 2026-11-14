@@ -492,6 +492,13 @@ def test_blur_fill_transcript_fix_and_translation(vhome, talking_video):
     assert "Mihai" in text and "vedit" in text and "mihal" not in text
     with pytest.raises(ValueError):
         p.transcript_fix("a0", "w99=x")
+    # Whisper split one word in two ("de la" -> "dela" + nothing): '-' drops a word, its time goes to the one before
+    end4 = p.transcript("a0").words[4].end
+    out = p.transcript_fix("a0", "w3=dela|w4=-")
+    assert "(șters)" in out
+    ws = p.transcript("a0").words
+    assert [w.text for w in ws][3:5] == ["dela", "vedit"] and ws[3].end == end4
+    assert "dela vedit" in " ".join(c.text for c in p.tl.captions)
     p.captions_text("0=Hi, I'm Mihai")
     assert p.tl.captions[0].text == "Hi, I'm Mihai" and p.tl.captions[0].word_ids is None
     with pytest.raises(ValueError):

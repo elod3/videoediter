@@ -20,6 +20,8 @@ import tempfile
 import time
 from pathlib import Path
 
+from .. import status
+
 HERE = Path(__file__).parent
 BLOCKS = HERE / "blocks"
 RUNTIME = HERE / "runtime"
@@ -243,6 +245,11 @@ def cache_key(block: str, params: dict, style: dict, width: int, height: int, fp
 
         files = [ec.AE / "_lib.jsx", ec.AE / f"{block[3:]}.jsx"]
         h.update(ec.cli().encode() if ec.available() else b"-")
+    elif block.startswith("bl_"):  # Blender: driverul, biblioteca, rețeta și versiunea lui Blender
+        from . import blender as bl
+
+        files = bl.cache_files(block)
+        h.update(bl.cache_salt())
     else:
         files = [BLOCKS / f"{block}.html", *RUNTIME.iterdir()]
         if block.startswith("ill_"):
@@ -280,13 +287,14 @@ def render_many(jobs: list[dict]) -> list[Path]:
     import queue
     import threading
 
-    ae = [j for j in jobs if j["block"].startswith("ae_")]
-    if ae:  # blocurile EffectCraft: randate de effectcraft-cli, restul de Chromium
-        from . import effectcraft
+    ext = [j for j in jobs if j["block"].startswith(("ae_", "bl_"))]
+    if ext:  # blocurile EffectCraft (effectcraft-cli) și Blender; restul de Chromium
+        from . import blender, effectcraft
 
-        effectcraft.render_jobs(ae)
+        effectcraft.render_jobs([j for j in ext if j["block"].startswith("ae_")])
+        blender.render_jobs([j for j in ext if j["block"].startswith("bl_")])
         outs_all = [Path(j["out_dir"]) for j in jobs]
-        jobs = [j for j in jobs if not j["block"].startswith("ae_")]
+        jobs = [j for j in jobs if not j["block"].startswith(("ae_", "bl_"))]
         if not jobs:
             return outs_all
         render_many(jobs)
@@ -347,6 +355,9 @@ def render_many(jobs: list[dict]) -> list[Path]:
         threads = [threading.Thread(target=work, daemon=True) for _ in range(min(k, tasks.qsize()))]
         for th in threads:
             th.start()
+        while any(th.is_alive() for th in threads):  # cadrele gata, pentru indicatorul din notch (tahoe)
+            status.update(phase="motion", done=sum(len(os.listdir(t["tmp"])) for t in todo), total=total)
+            threads[0].join(1.0) if threads[0].is_alive() else time.sleep(1.0)
         for th in threads:
             th.join()
         if errors:
@@ -402,6 +413,10 @@ def still(block: str, params: dict, style: dict, width: int, height: int, durati
         from . import effectcraft
 
         return effectcraft.still(block, params, style, width, height, duration, at, images)
+    if block.startswith("bl_"):
+        from . import blender
+
+        return blender.still(block, params, style, width, height, duration, at, images)
     page = page_for(block, params, style, width, height, duration, images or {})
     cdp = _Pipe(width, height)
     try:
@@ -451,7 +466,7 @@ def inspect(block: str, params: dict, style: dict, width: int, height: int, dura
             images: dict[str, str] | None = None, samples: int = 8) -> dict:
     """Problemele unui bloc pe care o captură nu le spune: text tăiat (în ≥ 2 din `samples` momente), fonturi care
     nu s-au încărcat, eroare în pagină. {"cut": [(motiv, text, [t...])], "fonts": [...], "error": str}."""
-    if block.startswith("ae_"):
+    if block.startswith(("ae_", "bl_")):
         return {"cut": [], "fonts": [], "error": ""}
     page = page_for(block, params, style, width, height, duration, images or {})
     cdp = _Pipe(width, height)

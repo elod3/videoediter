@@ -24,6 +24,7 @@
 @font-face { font-family: "Bricolage Grotesque"; src: url("fonts/BricolageGrotesque-Medium.ttf"); font-weight: 500; }
 @font-face { font-family: "Bricolage Grotesque"; src: url("fonts/BricolageGrotesque-ExtraBold.ttf"); font-weight: 800; }
 @font-face { font-family: "Syne"; src: url("fonts/Syne-ExtraBold.ttf"); font-weight: 800; }
+@font-face { font-family: "Fraunces"; src: url("fonts/Fraunces%5BSOFT,WONK,opsz,wght%5D.ttf"); font-weight: 100 900; }
 @font-face { font-family: "Unbounded"; src: url("fonts/Unbounded-ExtraBold.ttf"); font-weight: 800; }
 @font-face { font-family: "Inter Tight"; src: url("fonts/InterTight-Medium.ttf"); font-weight: 500; }
 @font-face { font-family: "Inter Tight"; src: url("fonts/InterTight-LightItalic.ttf"); font-weight: 300; font-style: italic; }
@@ -84,3 +85,9 @@ html, body {
 /* text liber pe o zonă deschisă a filmării (V.autoInk): cerneală închisă, fără umbra albă-pe-alb */
 .on-light { --ink-free: #121212; --muted-free: rgba(18,18,18,.72); }
 .on-light .free, .on-light .free-muted, .on-light.free, .on-light.free-muted { text-shadow: none; }
+.nopanel .on-light .display, .nopanel .on-light .body, .nopanel .on-light.display, .nopanel .on-light.body {
+  color: #121212; text-shadow: 0 0 .5em rgba(255, 255, 255, .35); }
+.nopanel .on-light { --muted: rgba(18,18,18,.72); --ink: #121212; }
+
+/* axele fontului variabil din stil (fvs, ex. Fraunces „SOFT” 100): implicit normal, nu schimbă celelalte stiluri */
+html * { font-variation-settings: var(--fvs, normal); }

@@ -15,7 +15,7 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
-from . import analyze, reframe as rf
+from . import analyze, reframe as rf, status
 from .captions import STYLES, build_captions
 from .edit_ops import EditOps
 from .probe import MediaInfo, probe
@@ -101,14 +101,13 @@ class Project(EditOps):
 
         if _layout(old) == _layout(new):
             return
-        rebuild = None
-        if old.captions and new.captions == old.captions:
-            assets = {w.split(":")[0] for c in old.captions for w in (c.word_ids or [])}
-            if len(assets) == 1 and all(c.word_ids for c in old.captions):
-                rebuild = assets.pop()
+        rebuild: set[str] = set()
+        if old.captions and new.captions == old.captions and all(c.word_ids for c in old.captions):
+            rebuild = {w.split(":")[0] for c in old.captions for w in c.word_ids}
         ripple(old, new)
-        if rebuild and (self.dir / "cache" / f"{rebuild}.transcript.json").exists():
-            build_captions(new, rebuild, self.transcript(rebuild), style=new.caption_style)
+        for a in sorted(rebuild):
+            if (self.dir / "cache" / f"{a}.transcript.json").exists():
+                build_captions(new, a, self.transcript(a), style=new.caption_style)
 
     def undo(self) -> str:
         if not self.s.history:
@@ -552,7 +551,7 @@ class Project(EditOps):
                 tl.add_clip(aid, 0, self._asset(aid).duration)
             for a, b in spans:
                 tl.remove_source_span(aid, a, b)
-            tl.captions = []
+            tl.captions, tl.caption_holes = [], []
         what = f"păstrat doar {speaker}" if keep else f"scos {speaker}"
         return f"{what}: {before:.2f}s -> {self.tl.duration:.2f}s ({len(spans)} intervale)\n{self.tl.view()}"
 
@@ -785,7 +784,7 @@ class Project(EditOps):
             if not tl.clips and m.has_video and tl.fps == Timeline().fps and m.fps:
                 tl.fps = round(m.fps, 3)
             tl.set_clips_from_ranges(aid, keep)
-            tl.captions = []  # tăieturile s-au schimbat => captions se regenerează
+            tl.captions, tl.caption_holes = [], []  # tăieturile s-au schimbat => captions se regenerează
         n = len(keep)
         return f"{m.duration:.2f}s -> {self.tl.duration:.2f}s în {n} {'clip' if n == 1 else 'clipuri'}"
 
@@ -818,7 +817,7 @@ class Project(EditOps):
         tr = self.transcript(aid)
         dur = self._asset(aid).duration
         with self.edit() as tl:
-            tl.clips, tl.captions, tl.texts = [], [], []  # timeline nou => captions/texte vechi nu mai sunt valide
+            tl.clips, tl.captions, tl.texts, tl.caption_holes = [], [], [], []  # timeline nou => captions/texte vechi nu mai sunt valide
             for a, b in self._spans(spans):
                 s, e = tr.span(a, b)
                 tl.add_clip(aid, max(0, s - pad), min(dur, e + pad))
@@ -985,7 +984,7 @@ class Project(EditOps):
                 for g in sp["segments"] if g["t1"] - g["t0"] > 0.04]
 
     def auto_reframe(self, clip_ids: str = "all", split: bool = True, punch_in: float = 0.0,
-                     fps: float = 2.0, backend: str = "auto", speaker: bool = True) -> str:
+                     fps: float = 2.0, backend: str = "auto", speaker: bool = True, face_size: float = 0.0) -> str:
         """Încadrează automat pe fețe fiecare clip; împarte clipurile unde subiectul se mută / se schimbă scena.
         speaker=True: la segmentele WIDE (mai multe persoane care nu încap) urmărește vorbitorul activ."""
         from .faces import Face, locate_change
@@ -1012,6 +1011,14 @@ class Project(EditOps):
                     scene_cache[va] = self._cache(va, "scenes_0.3", lambda: analyze.scenes(m.path, 0.3))
                 samples = [(t, [Face(**f) for f in fs]) for t, fs in tracks[va]["samples"]]
                 cwf, chf = rf.crop_fraction(m.width, m.height, tl.width, tl.height, c.crop.zoom)
+                bwf, bhf = rf.crop_fraction(m.width, m.height, tl.width, tl.height, 1.0)
+                max_zoom = min(3.0, m.height * bhf / tl.height)
+                if face_size > 0:
+                    # plan with the close-up's window, so two people who no longer fit become a speaker cut
+                    z = rf.zoom_for_face(samples, rf.Segment(t0=c.src_in + shift, t1=c.src_out + shift), 1.0, bhf,
+                                         face_size, max_zoom=max_zoom)
+                    if z:
+                        cwf, chf = rf.crop_fraction(m.width, m.height, tl.width, tl.height, z)
                 def refine(ta, tb, old, new, m=m, cwf=cwf, chf=chf):
                     return locate_change(m.path, m.width, m.height, ta, tb, old, new, cwf, chf, backend=backend)
 
@@ -1036,7 +1043,10 @@ class Project(EditOps):
                     if k:
                         part.transition = None
                     if s.flag != "no_face":
-                        part.crop = Crop(cx=min(max(s.cx, 0), 1), cy=min(max(s.cy, 0), 1), zoom=c.crop.zoom)
+                        zoom = c.crop.zoom
+                        if face_size > 0:
+                            zoom = rf.zoom_for_face(samples, s, cwf, bhf, face_size, max_zoom=max_zoom) or zoom
+                        part.crop = Crop(cx=min(max(s.cx, 0), 1), cy=min(max(s.cy, 0), 1), zoom=zoom)
                     new.append(part)
                     note = {"wide": " WIDE (fețele nu încap împreună; încadrat pe cea mai mare)",
                             "no_face": " NO_FACE (încadrare neschimbată)"}.get(s.flag, "")
@@ -1050,7 +1060,10 @@ class Project(EditOps):
             if punch_in > 0:
                 out_ids = [c for c in tl.clips if c.id in ids or any(c.id.startswith(i + "r") for i in ids)]
                 for k, c in enumerate(out_ids):
-                    c.crop.zoom = round(1 + punch_in, 3) if k % 2 else 1.0
+                    if face_size > 0:   # close-ups already: alternate a step tighter, never wider than chosen
+                        c.crop.zoom = round(c.crop.zoom * (1 + punch_in), 3) if k % 2 else c.crop.zoom
+                    else:
+                        c.crop.zoom = round(1 + punch_in, 3) if k % 2 else 1.0
         head = (f"auto_reframe ({'/'.join(sorted(backend_used)) or '-'}): {n_before} clipuri -> {len(self.tl.clips)}. "
                 f"{flagged} segmente marcate — verifică-le cu frames_look.")
         if flagged * 2 > max(len(report), 1):
@@ -1225,19 +1238,11 @@ class Project(EditOps):
         """
         if end <= start:
             raise ValueError("end trebuie să fie > start")
-        kept, n = [], 0
+        from .captions import cut_holes
+
         with self.edit() as tl:
-            for c in tl.captions:
-                if c.end <= start or c.start >= end:  # complet în afara intervalului
-                    kept.append(c)
-                    continue
-                n += 1
-                if c.start < start and start - c.start >= 0.3:      # păstrăm capul de dinainte
-                    kept.append(c.model_copy(update={"end": round(start, 3)}))
-                elif c.end > end and c.end - end >= 0.3:            # păstrăm coada de după
-                    kept.append(c.model_copy(update={"start": round(end, 3)}))
-                # altfel: bucata rămasă e prea scurtă -> scoatem complet
-            tl.captions = kept
+            tl.captions, n = cut_holes(tl.captions, [(start, end)])
+            tl.caption_holes = [*tl.caption_holes, (round(start, 3), round(end, 3))]  # rămâne la refacere/ripple
         return n
 
     def add_text(self, start: float, end: float, text: str, position: str = "top") -> str:
@@ -1477,17 +1482,45 @@ class Project(EditOps):
 
         return openfilm.build(self, name)
 
-    def captions_export(self, fmt: str = "srt") -> dict:
+    def captions_export(self, fmt: str = "srt", standard: str = "") -> dict:
+        """standard='' = subtitrările așa cum apar pe ecran; 'netflix' / 'children' = refăcute după Netflix Timed
+        Text Style Guide (42 caractere, 2 rânduri, 5/6-7 s, 20 / 17 caractere pe secundă, 2 cadre pauză)."""
         from .captions import to_subs
 
         fmt = fmt.lower().lstrip(".")
         if not self.tl.captions:
             raise ValueError("nu există subtitrări: rulează întâi captions_add")
-        text = to_subs(self.tl, fmt, offset=self.tl.brand.intro_dur if self.tl.brand.intro else 0.0)
-        out = self.dir / "renders" / f"captions.{fmt}"
+        offset = self.tl.brand.intro_dur if self.tl.brand.intro else 0.0
+        issues: list[str] = []
+        if standard:
+            from . import subtitles as st
+            rules = {"netflix": st.NETFLIX, "children": st.CHILDREN}.get(standard.lower())
+            if rules is None:
+                raise ValueError("standard: netflix sau children (sau gol)")
+            cues = st.segment(self.tl, rules)
+            issues = st.check(cues, self.tl.fps, rules)
+            text = st.to_file(cues, fmt, offset)
+        else:
+            text = to_subs(self.tl, fmt, offset=offset)
+        out = self.dir / "renders" / (f"captions.{standard.lower()}.{fmt}" if standard else f"captions.{fmt}")
         out.write_text(text, encoding="utf-8")
         n = text.count(" --> ")
-        return {"path": str(out.resolve()), "format": fmt, "cues": n}
+        res = {"path": str(out.resolve()), "format": fmt, "cues": n}
+        if standard:
+            res["issues"] = issues
+        return res
+
+    def captions_check(self, standard: str = "netflix") -> dict:
+        """Subtitrările pe ecran (flash-uri, ziduri de text) și cum ar ieși fișierul după standard."""
+        from . import subtitles as st
+
+        if not self.tl.captions:
+            raise ValueError("nu există subtitrări: rulează întâi captions_add")
+        rules = {"netflix": st.NETFLIX, "children": st.CHILDREN}.get(standard.lower(), st.NETFLIX)
+        cues = st.segment(self.tl, rules)
+        raw = [st.Cue(c.start, c.end, [c.text]) for c in sorted(self.tl.captions, key=lambda c: c.start)]
+        return {"onscreen": st.check_onscreen(self.tl), "as_file_now": len(st.check(raw, self.tl.fps, rules)),
+                "standard": standard, "cues_rebuilt": len(cues), "issues_rebuilt": st.check(cues, self.tl.fps, rules)}
 
     def hook_variants(self, moments: str, texts: str = "", preview: bool = True) -> dict:
         """Același clip cu începuturi diferite (teaser din alt moment), randate separat ca hook1, hook2... pentru
@@ -1908,16 +1941,19 @@ class Project(EditOps):
         name = name or ("preview" if preview else "final")
         if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", name):
             raise ValueError("nume render: doar litere, cifre, _ și -")
-        self.ensure_mattes()  # clipuri noi pe un asset cu mască: doar bucățile lor lipsă
-        self._check_brand_files()
-        out = self.dir / "renders" / f"{name}.mp4"
-        # randăm într-un fișier temporar și îl mutăm la final: nimeni nu vede un mp4 pe jumătate scris
-        tmp = out.with_name(f".{name}.part.mp4")
-        try:
-            render(self.tl, self.s.assets, str(tmp), preview=preview)
-            tmp.replace(out)
-        finally:
-            tmp.unlink(missing_ok=True)
+        with status.job(self.dir.name, name):  # pentru indicatorul din notch (tahoe)
+            status.update(phase="mattes")
+            self.ensure_mattes()  # clipuri noi pe un asset cu mască: doar bucățile lor lipsă
+            self._check_brand_files()
+            out = self.dir / "renders" / f"{name}.mp4"
+            # randăm într-un fișier temporar și îl mutăm la final: nimeni nu vede un mp4 pe jumătate scris
+            tmp = out.with_name(f".{name}.part.mp4")
+            try:
+                render(self.tl, self.s.assets, str(tmp), preview=preview)
+                tmp.replace(out)
+                status.finished(str(out.resolve()))
+            finally:
+                tmp.unlink(missing_ok=True)
         return {"path": str(out.resolve()), "duration": self.tl.output_duration, "preview": preview}
 
     def _visual_qa(self, path: str, info, max_points: int = 10) -> list[str]:
@@ -2018,5 +2054,8 @@ class Project(EditOps):
         if self.tl.output_duration < 1:
             issues.append("video mai scurt de 1s")
         issues += self._visual_qa(path, info)
+        if self.tl.captions:
+            from .subtitles import check_onscreen
+            issues += [f"subtitrare: {x}" for x in check_onscreen(self.tl)[:5]]
         return {"ok": not issues, "issues": issues, "duration": info.duration,
                 "resolution": f"{info.width}x{info.height}", "loudness": loud}

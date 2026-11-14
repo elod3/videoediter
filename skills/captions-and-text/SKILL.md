@@ -34,6 +34,9 @@ Cuvintele-cheie ies în culoarea de accent. Pe video peste ~3 min rămâi pe sti
 - **2+ vorbitori** (podcast, interviu, dialog): după `diarize`, folosește `captions_add(..., speaker_colors=true)`.
   Fiecare vorbitor are culoarea lui (A alb, B galben, C cyan...), iar o captură nu amestecă niciodată doi vorbitori.
 - Fără emoji în text (fontul le desenează monocrom, arată ieftin).
+- **Fișier de subtitrare** (YouTube, LinkedIn, TV): `captions_export` le reface după ghidul Netflix, nu exportă
+  bucățile de pe reel. Înainte de livrare, `captions_check`: `onscreen` = flash-uri și ziduri de text în cele arse.
+  Cifrele și sursele: `references/standarde.md`.
 - **Limba textului de pe ecran** (titluri, grafice, hook) = limba vorbită în clip, dacă clientul nu cere altfel.
   Un titlu în română peste vorbire în engleză arată ca o greșeală.
 - **Brand**: dacă clientul are culori / font, `brand_captions` (se aplică pe stilul ales, nu îl înlocuiește).

@@ -4,16 +4,19 @@ Ordinea straturilor, de jos în sus: V1 (clipuri + grading + intro/outro) -> V2 
 """
 from __future__ import annotations
 
+import functools
 import json
 import os
 import re
+import subprocess
 import tempfile
 from contextvars import ContextVar
 
 from .captions import fonts_dir, to_ass
-from .ff import run
+from .ff import ffmpeg_bin, run
 from .fxchain import compile_chain
 from .probe import MediaInfo
+from . import status
 from .timeline import Clip, Crop, Timeline
 
 
@@ -412,7 +415,7 @@ def motion_frames(tl: Timeline, assets: dict[str, MediaInfo], W: int, H: int, jo
             base["_track"] = mv.track
         if mv.scene:
             base["_scene"] = mv.scene
-        if mv.behind and mv.block.startswith("ae_"):  # rețetele EffectCraft știu că stau în spatele persoanei
+        if mv.behind and mv.block.startswith(("ae_", "bl_")):  # EffectCraft și Blender știu că stau în spatele persoanei
             base["_behind"] = True
         if mv.block in DODGE and not mv.behind and "position" not in mv.params and not mv.full \
                 and not mv.params.get("full"):
@@ -421,7 +424,7 @@ def motion_frames(tl: Timeline, assets: dict[str, MediaInfo], W: int, H: int, jo
             base["_caps"] = tl.caption_y or (0.68 if H > W else 0.8)
         if tl.language and tl.language != "ro":
             base["_lang"] = tl.language   # 1,000,000 în engleză, 1.000.000 în română (V.num)
-        if tl.motion_blur > 1 and not mv.block.startswith("ae_"):
+        if tl.motion_blur > 1 and not mv.block.startswith(("ae_", "bl_")):   # ele au blur-ul motorului lor
             base["_blur"] = tl.motion_blur   # intră în cheia de cache; engine.render_many face media pe obturator
         for layer in motion_layers(mv):
             params = {**base, "_layer": layer} if layer != "all" else base
@@ -497,10 +500,49 @@ def prerender_frames(tl: Timeline, assets: dict[str, MediaInfo]) -> None:
         render_many(jobs)
 
 
+@functools.lru_cache(maxsize=1)
+def placebo_ok() -> bool:
+    """libplacebo (Vulkan) merge pe mașina asta? VEDIT_TONEMAP=mobius îl ocolește, =placebo îl cere."""
+    want = os.environ.get("VEDIT_TONEMAP", "auto").lower()
+    if want == "mobius":
+        return False
+    try:
+        r = subprocess.run([ffmpeg_bin(), "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i",
+                            "color=c=gray:s=64x64:d=0.04", "-vf",
+                            "libplacebo=colorspace=bt709:color_primaries=bt709:color_trc=bt709:format=yuv420p",
+                            "-frames:v", "1", "-f", "null", "-"], capture_output=True, timeout=30)
+        return r.returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+@functools.lru_cache(maxsize=256)
+def has_dovi(path: str) -> bool:
+    """Filmarea are metadate Dolby Vision (iPhone 12+ cu HDR: profil 8.4)? Doar pe ele trecem prin libplacebo:
+    acolo metadatele spun cum arată imaginea în SDR. Un HLG generic (sau sintetic) rămâne pe zscale + mobius."""
+    from .ff import ffprobe_bin
+    fp = ffprobe_bin()
+    if not fp:
+        return False
+    try:
+        r = subprocess.run([fp, "-v", "error", "-select_streams", "v:0", "-show_entries", "stream_side_data=side_data_type",
+                            "-of", "csv=p=0", path], capture_output=True, text=True, timeout=30)
+        return "dovi" in r.stdout.lower() or "dolby vision" in r.stdout.lower()
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 def tonemap(m: MediaInfo | None) -> str:
-    """HDR (HLG de pe iPhone, PQ) -> SDR BT.709, înainte de orice altceva. Fără asta clipul iese spălat și gri."""
+    """HDR (HLG de pe iPhone, PQ) -> SDR BT.709, înainte de orice altceva. Fără asta clipul iese spălat și gri.
+
+    Cu libplacebo (Vulkan): BT.2390 + metadatele Dolby Vision ale iPhone-ului (profil 8.4). Pe filmările de
+    telefon, mobius pe HLG scoate în evidență marginea albă pe care procesarea HDR a telefonului o lasă în jurul
+    oamenilor (măsurat pe Vlad, 2 nov 2026: „par îngeri”); BT.2390 o lasă aproape invizibilă. Fără Vulkan, mobius."""
     if m is None or not m.hdr:
         return ""
+    if has_dovi(m.path) and placebo_ok():
+        return ("libplacebo=tonemapping=bt.2390:colorspace=bt709:color_primaries=bt709:color_trc=bt709:"
+                "range=tv:format=yuv420p,")
     prim = "bt2020" if m.primaries in ("", "bt2020") else m.primaries
     return (f"zscale=tin={m.transfer}:pin={prim}:min=bt2020nc:t=linear:npl=203,format=gbrpf32le,"
             "zscale=p=bt709,tonemap=tonemap=mobius:param=0.8:desat=0,"
@@ -553,7 +595,7 @@ def with_bookends(tl: Timeline, assets: dict[str, MediaInfo]) -> tuple[Timeline,
         out.clips.insert(0, Clip(id="_intro", asset=b.intro, src_in=0, src_out=off))
         for x in [*out.captions, *out.texts]:
             x.start, x.end = x.start + off, x.end + off
-        for x in out.broll:
+        for x in [*out.broll, *out.overlays]:
             x.start += off
         for g in out.graphics:
             g.start, g.end = g.start + off, g.end + off
@@ -919,6 +961,39 @@ def build_command(tl: Timeline, assets: dict[str, MediaInfo], out_path: str, *,
                        f"enable='between(t,{b.start:.3f},{b.start + dur - 0.001:.3f})'[o{k}]")
         vlabel = f"o{k}"
 
+    # ---- overlay-uri de editor (overlaylib): footage real amestecat peste V1 + V2, sub logo, grafice și subtitrări.
+    # `blend` vrea două fluxuri cât tot montajul: overlay-ul e umplut înainte și după cu culoarea neutră a modului
+    # (negru pentru screen, alb pentru multiply, gri 50% pentru grainmerge/overlay/softlight), deci nu schimbă nimic
+    # în afara ferestrei lui; `enable` oprește oricum calculul acolo.
+    if tl.overlays:
+        from . import overlaylib
+
+        total = tl.output_duration + off  # cu margine: tpad mai lung decât montajul, blend se oprește la cel mai scurt
+        for k, ov in enumerate(sorted(tl.overlays, key=lambda o: o.start)):
+            if ov.start >= off + main_dur - 0.04:
+                continue
+            it = overlaylib.pick(ov.kind, ov.start, ov.variant)
+            if it is None:
+                raise FileNotFoundError(f"overlay „{ov.kind}” lipsește din bibliotecă: rulează `vedit-overlays fetch`")
+            dur = min(ov.duration, off + main_dur - ov.start)
+            mode = ov.blend or it.get("blend", "screen")
+            pad = {"multiply": "white", "darken": "white"}.get(mode, "0x808080" if mode in
+                                                                 ("grainmerge", "overlay", "softlight") else "black")
+            sp = max(0.25, min(ov.speed, 4.0))
+            oi = add_input(it["path"], pre=["-stream_loop", "-1"], t=dur * sp + 0.5)
+            turn = "transpose=1," if ov.kind in overlaylib.ROTATABLE and bool(it.get("vertical")) != (H > W) else ""
+            filters.append(
+                f"[{oi}:v]{turn}setpts=(PTS-STARTPTS)/{sp:.4f},fps={tl.fps:g},"
+                f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1,format=gbrp,"
+                f"trim=duration={dur:.3f},setpts=PTS-STARTPTS,"
+                f"tpad=start_duration={ov.start:.3f}:stop_mode=add:stop_duration={max(0.0, total - ov.start - dur) + 1:.3f}"
+                f":color={pad}[ovs{k}]")
+            filters.append(f"[{vlabel}]format=gbrp[ovb{k}]")
+            filters.append(f"[ovb{k}][ovs{k}]blend=all_mode={mode}:all_opacity={min(max(ov.opacity, 0), 1):.3f}:"
+                           f"shortest=1:enable='between(t,{ov.start:.3f},{ov.start + dur:.3f})',"
+                           f"format=yuv420p[vov{k}]")
+            vlabel = f"vov{k}"
+
     # ---- logo (brand): peste V1 + V2, sub subtitrări/titluri; doar pe montaj, nu peste intro/outro
     logo = tl.brand.logo
     if logo:
@@ -1062,7 +1137,7 @@ def build_command(tl: Timeline, assets: dict[str, MediaInfo], out_path: str, *,
 
         labels = []
         for k, s in enumerate(sfx):
-            src = os.path.abspath(assets[s.kind].path) if s.kind in assets else str(sfx_path(s.kind, s.at))
+            src = os.path.abspath(assets[s.kind].path) if s.kind in assets else str(sfx_path(s.kind, s.at, s.variant))
             si = add_input(src)
             cut = f"atrim=0:{s.dur:.3f},afade=t=out:st={max(s.dur - 0.01, 0):.3f}:d=0.01," if s.dur else ""
             filters.append(f"[{si}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,{cut}"
@@ -1267,6 +1342,10 @@ def render(tl: Timeline, assets: dict[str, MediaInfo], out_path: str, preview: b
     args, workdir = build_command(tl, assets, out_path, preview=preview, solo=solo)
     # plafon generos: de ~40x durata (surse 4K, multe straturi), minim 5 min; VEDIT_RENDER_TIMEOUT îl suprascrie
     limit = float(os.environ.get("VEDIT_RENDER_TIMEOUT", 0)) or max(300.0, tl.output_duration * 40)
+    prog = status.progress_file()  # cât a scris ffmpeg, pentru indicatorul din notch (tahoe)
+    if prog:
+        status.update(phase="render", done=None, total=tl.output_duration)
+        args = ["-progress", prog, "-stats_period", "1", *args]
     run(args, cwd=workdir, timeout=limit)
     return os.path.abspath(out_path)
 

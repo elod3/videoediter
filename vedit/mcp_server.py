@@ -23,7 +23,8 @@ from .project import Project, home
 INSTRUCTIONS = """vedit: editor video pentru agenți. Înainte de ORICE motion graphics (motion_add, ae_script,
 graphic_add, titluri animate, cifre, kinetic typography, reels cu animații) citește ghidul: motion_guide("principles")
 (meseria: timing, curbe, coregrafie, compoziție, ce arată ieftin), apoi motion_guide("effectcraft") pentru blocurile
-ae_* (EffectCraft, nivel After Effects) și motion_guide("reels") la reels verticale cu vorbitor. Fiecare bloc se
+ae_* (EffectCraft, nivel After Effects) și motion_guide("reels") la reels verticale cu vorbitor. Pentru 3D, VFX și
+orice ce cere tot Blenderul: motion_guide("blender"), apoi blender_scene / blender_look / motion_add bl_scene. Fiecare bloc se
 verifică pe cadre cu motion_preview înainte de render. Înainte de grading, look sau thumbnail: motion_guide("color")
 și color_check; înainte de sfx / muzică: motion_guide("sound") și, după sfx_auto, mix_check."""
 
@@ -122,6 +123,38 @@ def visual_search(project: str, query: str, assets: str = "all", top: int = 8, e
     Prima căutare pe un asset îl indexează (un cadru la `every` s; ~4 min la o oră de filmare), apoi e instantă.
     Verifică rezultatul cu frames_look înainte să-l folosești (broll_add, add_clip)."""
     return Project(project).visual_search(query, assets, top, every)
+
+
+# ---------------- ascultare: ce se aude (vedit/listen.py, skill sound-listen) ----------------
+@tool
+def audio_listen(project: str, asset: str = "", start: float = 0, end: float = -1, kind: str = "auto") -> str:
+    """ASCULTĂ un sunet și îl descrie în text și cifre (tu nu auzi; asta e urechea ta). asset: id-ul unui asset
+    din proiect, gol / „music” = muzica montajului (cu locurile unde vorbirea intră peste ea), sau un fișier din
+    bibliotecă: „sfx:<cale>” / „music:<cale>” (exact cum le dă audio_search). start/end: intervalul (timp sursă).
+    kind: auto | music | sfx | voice.
+    MUZICĂ: tempo, măsură, downbeat-uri, tonalitate, gen / instrumente / stare, voce cântată, curba de energie
+    (cifre 0-9), structura estimată (intro/vers/refren/drop/break/bridge/outro cu timpi), momentele (drop, build,
+    pauze, vârful), tăieturile curate (granițe de secțiune și de frază). EFECT: ce este, vârful și atacul, lungimea
+    audibilă, coada, spectrul și dacă se aude pe telefon. Prima ascultare a unui fișier durează (~10 s pe minut de
+    muzică, ~3 s un efect); apoi e din cache."""
+    from .listen import project_listen
+
+    return project_listen(Project(project), asset, start, end, kind)
+
+
+@tool
+def audio_search(project: str, query: str = "", like: str = "", scope: str = "all", top: int = 8,
+                 category: str = "") -> str:
+    """Caută în biblioteca de efecte (sfx) și de muzică după SENS (CLAP), nu după nume: query = descriere scurtă
+    ÎN ENGLEZĂ (sursa sunetului + acțiune + caracter), ex. „metal door slam”, „soft paper swipe”, „tense minimal
+    music with a slow pulse”. Sau like = un sunet de la care pornești (id de asset, „sfx:<cale>”, „music:<cale>”):
+    întoarce ce seamănă cu el. scope: all | sfx | music; category: o categorie sfx (whoosh, impact, ...).
+    La muzică întoarce și momentul (@ m:ss) care se potrivește cel mai bine. Scorul e relativ: ascultă rezultatul
+    cu audio_listen înainte să-l folosești (sfx_add / music_set)."""
+    from .listen import project_search
+
+    out = project_search(Project(project), query, like, scope, top, category)
+    return guard.untrusted(out, "biblioteca de sunete (numele și licențele vin din fișierele descărcate)")
 
 
 # ---------------- stil de referință & culoare ----------------
@@ -249,12 +282,15 @@ def reframe(project: str, clip_ids: str = "all", cx: float = 0.5, cy: float = 0.
 
 @tool
 def auto_reframe(project: str, clip_ids: str = "all", split: bool = True, punch_in: float = 0.0,
-                 speaker: bool = True) -> str:
+                 speaker: bool = True, face_size: float = 0.0) -> str:
     """Încadrare AUTOMATĂ pe fețe (detecție locală, fără vision LLM). Rulează după timeline_format(9:16/1:1/4:5)
     și după tăieturi. split=True împarte clipurile când subiectul se mută sau se schimbă scena.
     speaker=True: când mai multe persoane nu încap în cadru (podcast), urmărește cine vorbește (gură + audio).
-    punch_in=0.15 alternează zoom 1.0/1.15 între clipuri. Segmentele WIDE/NO_FACE din raport trebuie verificate."""
-    return Project(project).auto_reframe(clip_ids, split, punch_in, speaker=speaker)
+    punch_in=0.15 alternează zoom 1.0/1.15 între clipuri. Segmentele WIDE/NO_FACE din raport trebuie verificate.
+    face_size=0.12: apropie până când fața vorbitorului are 12% din înălțimea cadrului (prim-plan de reel; 0.12-0.25, clipurile vorbite mai mari au ~25%),
+    fără să mărească peste rezoluția sursei. Necesar când filmarea e deja verticală (telefon) și oamenii sunt mici
+    în cadru: fără el, auto_reframe nu taie nimic și fețele rămân mici."""
+    return Project(project).auto_reframe(clip_ids, split, punch_in, speaker=speaker, face_size=face_size)
 
 
 @tool
@@ -371,7 +407,8 @@ def captions_look(project: str, engine: str = "motion", look: str = "line", y: f
 @tool
 def captions_add(project: str, asset: str, style: str = "bold_center", speaker_colors: bool = False) -> str:
     """Generează subtitrări din transcript, sincronizate cu tăieturile. Stiluri: bold_center, karaoke, word_pop (un cuvânt mare cu pop), boxed (text pe casetă, stil TikTok), classic_bottom.
-    speaker_colors=True: culoare diferită per vorbitor (cere diarize înainte). Rulează DUPĂ ce tăieturile sunt finale."""
+    speaker_colors=True: culoare diferită per vorbitor (cere diarize înainte). Rulează DUPĂ ce tăieturile sunt finale.
+    Montaj din mai multe fișiere cu vorbire (hook filmat separat): câte un apel pe asset, se adună."""
     return Project(project).captions(asset, style, speaker_colors)
 
 
@@ -419,7 +456,7 @@ def music_find(project: str, mood: str = "", query: str = "", bpm_min: int = 0, 
 @tool
 def music_use(project: str, track: str, volume_db: float = -18, duck: bool = True, src_in: float = 0) -> str:
     """Pune piesa găsită cu music_find ca muzică de fundal (se descarcă o dată). Apoi beats_detect dacă tai pe
-    ritm. volume_db -18..-24 sub voce; fără voce -8..-12."""
+    ritm. track: id din music_find sau music:... din audio_search. volume_db -18..-24 sub voce; fără voce -8..-12."""
     return Project(project).music_use(track, volume_db, duck, src_in)
 
 
@@ -690,10 +727,12 @@ GUIDES = {  # motion_guide: skill-urile de motion, pentru orice agent (și cei f
     "api": "motion-effectcraft/references/api.md", "cookbook": "motion-effectcraft/references/cookbook.md",
     "effects": "motion-effectcraft/references/effects.md", "reels": "reels-pro/SKILL.md",
     "design": "motion-design/SKILL.md", "graphics": "motion-graphics/SKILL.md",
-    "color": "color-theory/SKILL.md", "sound": "sound-theory/SKILL.md",
+    "color": "color-theory/SKILL.md", "sound": "sound-theory/SKILL.md", "listen": "sound-listen/SKILL.md",
     "thumbs": "color-theory/references/thumbnails-masurat.md",
     "client": "client-system/SKILL.md", "review": "client-review/SKILL.md", "shoot": "shoot-guide/SKILL.md",
     "music": "music-rights/SKILL.md", "perf": "performance-loop/SKILL.md", "original": "originality/SKILL.md",
+    "blender": "motion-blender/SKILL.md", "bpy": "motion-blender/references/cookbook.md",
+    "vfx": "motion-blender/references/vfx.md",
 }
 
 
@@ -703,8 +742,10 @@ def motion_guide(topic: str = "index", query: str = "") -> str:
     curbe, coregrafie, compoziție, slop), effectcraft (blocurile ae_*, nivel After Effects), api (biblioteca JSX),
     cookbook (cod verificat), effects (cele 307 efecte; query = filtru, ex. "glow"), reels (reels verticale),
     design (stiluri și ce bloc pe ce moment), graphics (grafice ASS), color (teoria culorii și a contrastului,
-    grading, pielea), sound (teoria sunetului: straturi, mascare, sincronizare, telefon), thumbs (contrastul în
-    thumbnailuri, măsurat). topic="index" le listează."""
+    grading, pielea), sound (teoria sunetului: straturi, mascare, sincronizare, telefon), listen (cum citești
+    audio_listen / audio_search: bătăi, structură, drop, vârful unui efect), thumbs (contrastul în
+    thumbnailuri, măsurat), blender (3D și VFX cu tot Blenderul: blender_scene, bl_*), bpy (cookbook bpy verificat),
+    vfx (obiecte 3D în filmare: umbre, lumină potrivită, tracking). topic="index" le listează."""
     import os
     from pathlib import Path
 
@@ -751,12 +792,69 @@ def motion_add(project: str, block: str, start: float, end: float, params: str =
     din stack_title / kinetic acoperit parțial de cap și umeri, sau speed_lines ca fundal. Skill reels-pro.
     Se vede cu motion_preview; intră în render ca strat peste imagine, sub subtitrări.
     Blocurile ae_* (ae_title_3d, ae_kinetic, ae_counter, ae_burst, ae_sweep_title, ae_lower_third, ae_script cu
-    cod JSX propriu) sunt randate de EffectCraft, la nivel de After Effects: motion_guide("effectcraft")."""
+    cod JSX propriu) sunt randate de EffectCraft, la nivel de After Effects: motion_guide("effectcraft").
+    Blocurile bl_* sunt randate de Blender: bl_title_3d, bl_script (cod bpy) și bl_scene {"scene": "nume"} = o scenă
+    construită cu blender_scene (montajul ia o copie; blender_scene o actualizează): motion_guide("blender")."""
     p = json.loads(params or "{}")
     imgs = json.loads(images or "{}")
     if not isinstance(p, dict) or not isinstance(imgs, dict):
         raise ValueError("params și images: obiecte JSON")
     return Project(project).motion_add(block, start, end, p, style, imgs, track, behind)
+
+
+@tool
+def blender_setup(action: str = "status") -> str:
+    """Blender-ul din spatele blocurilor bl_* și al lui blender_scene. action: status (ce Blender e și unde) sau
+    install (descarcă Blender LTS oficial, verificat SHA256, în home; ~400 MB, câteva minute). Fără Blender,
+    primul bloc bl_* îl instalează oricum singur."""
+    from . import blender_setup as bs
+
+    if action == "install":
+        logs: list[str] = []
+        exe = bs.install(log=logs.append)
+        return f"instalat: {exe}"
+    if action != "status":
+        raise ValueError("action: status sau install")
+    from .motion import blender as bl
+
+    return bs.status() + ("; sandbox bwrap: da" if bl.sandbox_ok() else "; sandbox bwrap: nu (codul bpy e refuzat în joburi)")
+
+
+@tool
+def blender_scene(project: str, scene: str, code: str, duration: float = 4.0, assets: str = "",
+                  values: str = "{}") -> str:
+    """Pânza 3D a proiectului: rulează cod Python bpy (TOT Blenderul: modele, modificatori, geometry nodes,
+    particule, fizică, materiale, lumini, camere, compositor) pe scena `scene` și o salvează (proiect/blender/).
+    Prima oară face scena: rezoluția și fps-ul montajului, `duration` secunde, fundal transparent, EEVEE, Standard,
+    motion blur. Apelurile următoare continuă scena (obiectele rămân). Codul are la îndemână biblioteca vedit
+    (text, mat, card, screen, footage, camera, studio, three_point, key, fit, ypos, free_y, dolly, exit_all...) și
+    ASSETS (filmările date în `assets`, ex. "a0,a2", pentru VFX). print() ajunge în răspuns.
+    Citește întâi motion_guide("blender"). Te uiți cu blender_look; pe montaj cu motion_add("bl_scene", ...,
+    params={"scene": "nume"}); greșeala se întoarce cu blender_undo."""
+    v = json.loads(values or "{}")
+    if not isinstance(v, dict):
+        raise ValueError("values: obiect JSON")
+    ids = [x.strip() for x in assets.split(",") if x.strip()]
+    return Project(project).blender_scene(scene, code, duration, ids, v)
+
+
+@tool
+def blender_look(project: str, scene: str, at: str = "0") -> str:
+    """Cadre din scena 3D la secundele `at` (din scenă, până la 4, ex. "0,0.6,2"), la jumătate din rezoluție, pe
+    gri (gri = transparent). Uită-te la PNG (Read) după fiecare blender_scene: se citește, lumina, compoziția."""
+    return Project(project).blender_look(scene, at)
+
+
+@tool
+def blender_undo(project: str, scene: str) -> str:
+    """Scena 3D înapoi cu un pas (dinaintea ultimului blender_scene)."""
+    return Project(project).blender_undo(scene)
+
+
+@tool
+def blender_scenes(project: str) -> str:
+    """Scenele 3D ale proiectului și care sunt pe montaj."""
+    return Project(project).blender_scenes()
 
 
 @tool
@@ -852,12 +950,88 @@ def hook_apply(project: str, hook: str, at: float = 0.0, text: str = "", subtext
 
 # ---------------- efecte sonore ----------------
 @tool
-def sfx_add(project: str, kind: str, at: float, volume_db: float = -8.0) -> str:
+def sfx_add(project: str, kind: str, at: float, volume_db: float = -8.0, variant: str = "", dur: float = 0.0) -> str:
     """Efect sonor la timpul `at` (montaj). kind: whoosh (tranziții, mișcări), pop (text/grafic apare),
     click (UI, listă), impact (titlu, dezvăluire), riser (tensiune înainte de drop / tăietură), ding (reușită,
-    număr final), swipe (punch-in, schimbare rapidă), bass_drop (moment mare) — sau id-ul unui asset audio urcat.
-    Puține și intenționate; -8..-14 dB sub voce."""
-    return Project(project).sfx_add(kind, at, volume_db)
+    număr final), swipe (punch-in, schimbare rapidă), bass_drop (moment mare); din pachetul de editor: transition,
+    braam, thud, punch, tape_stop, scratch, typing, cash, paper, tick, heartbeat, applause, laugh, cartoon, shimmer
+    și paturile crowd / drone / room_tone / ambience (25 s, -24..-30 dB sub voce, dur= ca să-l tai) — sau id-ul unui
+    asset audio urcat. variant = un sunet anume din sfx_search. Puține și intenționate; -8..-14 dB sub voce."""
+    return Project(project).sfx_add(kind, at, volume_db, variant, dur)
+
+
+@tool
+def sfx_search(query: str = "", kind: str = "", n: int = 12) -> str:
+    """Caută sunete după cuvinte (engleză: „paper page turn”, „coin”, „cinematic whoosh”) și/sau tip: întâi în
+    biblioteca locală (gata de folosit cu sfx_add variant=<cale>), apoi în catalogul Sonniss GDC (~7500 de sunete de
+    studio, se iau cu sfx_fetch id=<id>)."""
+    from . import sfxcatalog, sfxlib
+
+    n = max(1, min(int(n), 40))
+    words = [w for w in query.lower().split() if w]
+    local = []
+    for k, items in sfxlib.index().items():
+        if kind and k != kind:
+            continue
+        for it in items:
+            hay = f"{it['file']} {it.get('name', '')} {it.get('lib', '')} {it.get('orig', '')}".lower()
+            if all(w in hay for w in words):
+                local.append(f"  {it['file']}  {it.get('dur', 0):.1f}s  {it.get('lib') or it.get('source', '')}")
+    cat = sfxcatalog.search(query, kind or None, n)
+    out = [f"În bibliotecă ({len(local)}):"] + (local[:n] or ["  nimic"])
+    out.append(f"În catalogul Sonniss ({len(cat)} arătate):")
+    out += [f"  {f['id']}  [{f['kind'] or '?'}]  ~{f['est']:.0f}s  {f['p'][:110]}" for f in cat] or ["  nimic"]
+    return guard.untrusted("\n".join(out), "nume de fișiere din bibliotecă / catalog")
+
+
+@tool
+def sfx_fetch(ids: str, kind: str = "") -> str:
+    """Descarcă din catalogul Sonniss sunetele cu id-urile date (ex. 'a1b2c3d4e5,f6...'), doar fișierele alea, și le
+    pune în bibliotecă (tăiate pe lovituri, la tărie egală). kind = sub ce tip intră (implicit cel ghicit din nume).
+    Întoarce căile de dat la sfx_add variant=."""
+    from . import sfxcatalog
+
+    out = []
+    for fid in [x.strip() for x in ids.split(",") if x.strip()][:8]:
+        guard.spend("stock")
+        try:
+            f = sfxcatalog.by_id(fid)
+            got = sfxcatalog.fetch_file(f, kind or None, log=lambda *_: None)
+            out.append(f"{fid}: " + (", ".join(got) or "nimic folosibil (liniște / prea scurt)"))
+        except Exception as e:  # noqa: BLE001 - eroarea merge la agent ca text
+            out.append(f"{fid}: eroare: {e}")
+    return "\n".join(out)
+
+
+@tool
+def overlay_list() -> str:
+    """Overlay-urile reale din bibliotecă (footage, nu procedural), pe tipuri, cu variantele și modul de amestec."""
+    from . import overlaylib
+
+    root = overlaylib.lib_dir()
+    idx = overlaylib.index(root)
+    out = []
+    for k in overlaylib.KINDS:
+        items = [x for x in idx.get(k) or [] if (root / x["file"]).exists()]  # cum alege și pick()
+        out.append(f"{k} ({len(items)}): {overlaylib.HELP[k]}")
+        out += [f"  {x['file']}  {x['dur']:.0f}s  {x['blend']}{'  vertical' if x.get('vertical') else ''}" for x in items]
+    return "\n".join(out) if idx else "Biblioteca e goală: rulează `vedit-overlays fetch`."
+
+
+@tool
+def overlay_add(project: str, kind: str, start: float, duration: float, opacity: float = 0.8, blend: str = "",
+                variant: str = "", speed: float = 1.0) -> str:
+    """Overlay de editor peste montaj (sub grafice și subtitrări): light_leak / film_burn (tranziții calde, 0.6-1.5 s
+    centrat pe tăietură), grain (tot clipul, opacity 0.15-0.3), dust / film_frame (vintage), vhs (retro), bokeh
+    (atmosferă), flare (dezvăluire, titlu). blend implicit al fișierului (screen; grainmerge la grain; multiply la
+    rama albă); speed<1 = mai lent. Rar și cu motiv: un look, nu decor pe fiecare tăietură."""
+    return Project(project).overlay_add(kind, start, duration, opacity, blend, variant, speed)
+
+
+@tool
+def overlay_remove(project: str, overlay_ids: str = "all") -> str:
+    """Scoate overlay-uri după id (ex. 'ov0,ov2') sau toate ('all')."""
+    return Project(project).overlay_remove(overlay_ids)
 
 
 @tool
@@ -878,7 +1052,8 @@ def sfx_remove(project: str, sfx_ids: str = "all") -> str:
 @tool
 def transcript_fix(project: str, asset: str, fixes: str) -> str:
     """Corectează cuvinte transcrise greșit (nume proprii, branduri, termeni): 'w12=Mihai|w40=vedit' (id-urile din
-    transcript_get). Subtitrările se refac automat. Folosește-l înainte de livrare pe orice nume greșit."""
+    transcript_get). '-' șterge cuvântul (Whisper a rupt unul în două: 'w130=acesta|w131=-'). Subtitrările se refac
+    automat. Folosește-l înainte de livrare pe orice nume greșit."""
     return Project(project).transcript_fix(asset, fixes)
 
 
@@ -939,16 +1114,41 @@ def highlights_find(project: str, asset: str, n: int = 5, min_len: float = 20.0,
     „greșeală”), energia vocii, ritm și pauze. Întoarce fragmente de fraze întregi cu id-uri de cuvinte: citește
     DOAR zona lor cu transcript_get(start, end), alege, apoi keep_words(asset, "w0-w1"). Economisește tokeni pe
     podcasturi lungi. Transcrie la primul apel."""
-    items = Project(project).highlights(asset, n, min_len, max_len)
+    p = Project(project)
+    items = p.highlights(asset, n, min_len, max_len)
+    ads = p.promo(asset)
+    skipped = ("sărite, sunt reclame în sursă (promo_find): " + ", ".join(
+        f"{int(b['start']) // 60}:{int(b['start']) % 60:02d}-{int(b['end']) // 60}:{int(b['end']) % 60:02d}"
+        for b in ads)) if ads else ""
     if not items:
-        return "niciun fragment potrivit (video prea scurt sau fără vorbire?)"
+        return "niciun fragment potrivit (video prea scurt sau fără vorbire?)" + (f"\n{skipped}" if skipped else "")
     rows = []
     for k, h in enumerate(items, 1):
         m0, s0 = divmod(int(h["start"]), 60)
         rows.append(f"#{k} scor {h['score']:.1f} | {m0}:{s0:02d} ({h['end'] - h['start']:.0f}s) "
                     f"[{h['start']:.2f}-{h['end']:.2f}] w{h['w0']}-w{h['w1']} | {', '.join(h['why']) or '-'}\n"
                     f"   hook: {h['hook']}")
-    return guard.untrusted("\n".join(rows), f"transcriptul lui {asset} (începuturile fragmentelor)")
+    out = guard.untrusted("\n".join(rows), f"transcriptul lui {asset} (începuturile fragmentelor)")
+    return f"{out}\n{skipped}" if skipped else out
+
+
+@tool
+def promo_find(project: str, asset: str) -> str:
+    """Reclamele din video-ul sursă: sponsorizări, autopromovare (cursul, bootcampul, aplicația lui), „abonează-te”.
+    Rulează-l înainte să tai shorts dintr-un video al altcuiva: un fragment din pitch e o reclamă la produsul lui.
+    highlights_find le sare singur. Detecție din transcript (semnale + numele produsului); cu VEDIT_SPONSORBLOCK=1
+    și un video de YouTube (yt-dlp) se adaugă și SponsorBlock. Nu prinde mențiunile strecurate în conținut
+    („îmi verific jurnalul cu aplicația X”): pe acelea le vezi citind."""
+    ads, said = Project(project).promo(asset, with_mentions=True)
+    if not ads:
+        return "nicio reclamă găsită în transcript (verifică totuși dacă vorbitorul pomenește un produs al lui)"
+    rows = [f"{b['start']:.2f}-{b['end']:.2f}s ({b['end'] - b['start']:.0f}s) {b['kind']}"
+            + (f" w{b['w0']}-w{b['w1']}" if b["w0"] is not None else "") + f" | semnale: {', '.join(b['cues'])}"
+            for b in ads]
+    if said:
+        rows.append("produsul pomenit în conținut (nu tăia shorts care îl laudă): " + ", ".join(
+            f"{m['start']:.1f}s „{m['said']}” w{m['w0']}" for m in said))
+    return guard.untrusted("\n".join(rows), f"semnalele de reclamă din transcriptul lui {asset}")
 
 
 @tool
@@ -1126,10 +1326,20 @@ def brand_kit(project: str, action: str = "list", name: str = "implicit") -> str
 
 # ---------------- livrare ----------------
 @tool
-def captions_export(project: str, fmt: str = "srt") -> str:
+def captions_export(project: str, fmt: str = "srt", standard: str = "netflix") -> str:
     """Scrie subtitrările ca fișier separat (fmt: srt sau vtt) în renders/, sincronizat cu video-ul randat
-    (include decalajul intro-ului). Pentru upload pe YouTube/LinkedIn sau când clientul le vrea editabile."""
-    return Project(project).captions_export(fmt)
+    (include decalajul intro-ului). Pentru upload pe YouTube/LinkedIn sau când clientul le vrea editabile.
+    standard='netflix' (implicit): refăcute din cuvinte după ghidul Netflix (42 caractere/rând, 2 rânduri,
+    5/6-7 s, max 20 caractere/s, 2 cadre pauză, lipite de tăieturi); 'children' = 17 caractere/s; '' = exact
+    bucățile de pe ecran (2-3 cuvinte, prea rapide pentru CC). Citește `issues`."""
+    return json.dumps(Project(project).captions_export(fmt, standard), ensure_ascii=False)
+
+
+@tool
+def captions_check(project: str, standard: str = "netflix") -> str:
+    """Verifică subtitrările: `onscreen` = flash-uri sub 0,2 s și ziduri de text în cele arse pe video;
+    `issues_rebuilt` = ce rămâne după refacerea la standard (de obicei vorbire foarte rapidă)."""
+    return json.dumps(Project(project).captions_check(standard), ensure_ascii=False)
 
 
 @tool

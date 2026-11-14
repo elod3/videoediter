@@ -119,3 +119,9 @@ Concluzia: la Iman, **muzica e sound design-ul**. Efectele sunt rare și grele (
 intrarea în scenă), niciodată pop-uri pe fiecare cuvânt. În vedit: look-urile `iman_*` și `film` au
 `sfx_profile: "sparse"` (sfx_auto nu mai pune pop / click), `ae_canvas` pune un thump la sosirea pe fiecare stație,
 iar muzica urcă 4 dB pe scenele pe tot ecranul (`render._music_lift`).
+
+## Cartonașul pe tot ecranul pe cuvântul-cheie (`word_card`, 6 nov 2026)
+Din „cardul de frază” de mai sus (2022) și din cererea lui Előd pe reelul giveaway al lui Alin („acoperă și pe el
+pentru o secundă, știi cum sunt alea virale, unde apar cuvinte-cheie”): tăietură SECĂ pe card (fără fade, ca la
+Iman), cuvântul pe voce, ~0,5-2 s nemișcat cu un pop scurt la intrare, tăietură seacă înapoi pe vorbitor. Un impact
+pe intrare (la Iman: un singur sunet pe tăietură). Rar: 3-6 pe reel, pe cuvintele care poartă oferta / cifra.

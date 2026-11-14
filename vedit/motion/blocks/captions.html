@@ -39,6 +39,8 @@ function build(V) {
     return { e: e, t: t, mk: e.querySelector(".mk") };
   });
   var acc = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || "#ffd400";
+  // culoarea textului și a cuvântului spus (chunk): din stil (caption_ink / caption_say), implicit alb + accentul
+  var ink = V.S.caption_ink || "#ffffff", say = V.S.caption_say || acc;
   if (mode === "registers") {
     cap.style.display = "none";
     // bucăți de max 4 cuvinte, rupte la pauze sau după cuvântul-cheie; fiecare bucată are cel mult un cuvânt mare
@@ -91,11 +93,11 @@ function build(V) {
         V.tl.set(els[i].e, { display: "inline-block" }, a);
         V.tl.set(els[i].e, { display: "none" }, b);
         V.tl.fromTo(els[i].e, { scale: .7, opacity: 0 }, { scale: 1, opacity: 1, duration: .16, ease: "vPop" }, a);
-        var col = emph.indexOf(i) >= 0 ? acc : "#ffffff";
-        V.tl.set(els[i].t, { color: "#ffffff" }, a);
-        V.tl.to(els[i].t, { color: emph.indexOf(i) >= 0 ? acc : "#ffe14d", duration: .05 }, starts[i]);
+        var col = emph.indexOf(i) >= 0 ? acc : ink;
+        V.tl.set(els[i].t, { color: ink }, a);
+        V.tl.to(els[i].t, { color: say, duration: .05 }, starts[i]);   // cuvântul spus în accentul proiectului, nu galben fix
         V.tl.fromTo(els[i].e, { scale: 1 }, { scale: 1.09, duration: .08, yoyo: true, repeat: 1, ease: "power2.out" }, starts[i]);
-        if (i + 1 < words.length && ch.indexOf(i + 1) >= 0) V.tl.to(els[i].t, { color: col === acc ? acc : "#ffffff", duration: .05 }, starts[i + 1]);
+        if (i + 1 < words.length && ch.indexOf(i + 1) >= 0) V.tl.to(els[i].t, { color: col === acc ? acc : ink, duration: .05 }, starts[i + 1]);
       });
     });
   } else if (mode === "marker") {

@@ -43,5 +43,10 @@ description: Verificarea finală înainte de livrare către client - rulează QA
 - **Testare de hook:** `hook_variants("12.4-15.6,40-43.2", preview=false)` = 2-4 versiuni cu alt început, pentru Trial
   Reels / A-B; montajul principal rămâne. Spune-i omului care e varianta principală și care sunt testele.
 - `captions_export(fmt="srt")` când se livrează pe YouTube / LinkedIn (subtitrări încărcate separat) sau la cerere.
+  Implicit `standard="netflix"`: fișierul se reface din cuvinte (42 caractere, 2 rânduri, 5/6–7 s, max 20 caractere/s,
+  2 cadre pauză, lipit de tăieturi), pentru că bucățile de 2-3 cuvinte de pe reel sunt prea rapide ca CC. `children`
+  pentru conținut de copii (17 caractere/s); `standard=""` doar dacă clientul vrea exact ce e pe ecran. Citește
+  `issues` (de obicei vorbire foarte rapidă) și spune-le omului. `captions_check` arată și flash-urile din reel.
+  Surse: `skills/captions-and-text/references/standarde.md`.
 - Thumbnail / copertă: skill `thumbnail` (`thumbnail_variants`, alegi din planșă); `thumbnail_export` doar pentru unul rapid.
 - Postarea pe conturile clientului: skill `postare` (pregătești pachetul, omul cere publicarea).

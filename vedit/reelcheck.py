@@ -10,7 +10,7 @@ from itertools import pairwise
 from .timeline import Timeline
 
 # blocurile „mari”: un singur element mare pe ecran (skill motion-design, §3)
-BIG = {"stack_title", "kinetic", "headline", "chapter", "stat", "quote", "day_counter", "map", "bars", "line_chart",
+BIG = {"stack_title", "kinetic", "headline", "chapter", "word_card", "stat", "quote", "day_counter", "map", "bars", "line_chart",
        "compare", "list", "steps", "logo_reveal", "scene_card", "extrude", "review", "progress"}
 
 
@@ -107,6 +107,15 @@ def check(tl: Timeline, sources: dict | None = None, accounts: dict | None = Non
     reel = _reel(tl)
     starts = tl.starts()
     cuts = starts[1:]
+
+    # tăieturi dese pe un clip vorbit: la 28 de clipuri vorbite măsurate, mediana cadrului e 3,7 s, iar frecvența
+    # tăieturilor nu urmează like-urile (skills/shorts-from-longform/references/reels-masurate.md). Doar semnal, P2
+    if reel and tl.captions and len(tl.clips) >= 6 and dur >= 15:
+        shots = sorted(c.duration for c in tl.clips)
+        mid = shots[len(shots) // 2]
+        if mid < 2.2:
+            out.append(Issue("P2", -1, f"cadre de {mid:.1f} s în mediană pe un clip vorbit (măsurat: 3,7 s)",
+                             "lasă frazele întregi unde ideea o cere; taie doar unde se schimbă ideea"))
 
     # 0. intro de brand înaintea ideii: cei mai mulți pleacă în primele secunde (Instagram măsoară cine sare în
     #    primele 3 s, YouTube Shorts „viewed vs swiped”); logo-ul stă mic în colț sau în outro

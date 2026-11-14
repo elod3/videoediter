@@ -59,3 +59,44 @@ def test_transcript_compact_and_span():
     assert tr.span(1, 2) == (1.0, 1.6)
     with pytest.raises(ValueError):
         tr.span(9, 9)
+
+
+# ---------------------------------------------------------------- subtitrări din mai multe fișiere (hook filmat separat)
+
+def _tr(*words):
+    return Transcript(language="ro", words=[Word(i=i, start=s, end=e, text=t) for i, (t, s, e) in enumerate(words)])
+
+
+def test_captions_from_two_assets_add_up_and_glue_hyphens():
+    from vedit.captions import build_captions
+
+    tl = Timeline()
+    tl.add_clip("hook", 0, 2)
+    tl.add_clip("main", 0, 3)
+    hook = _tr(("Cât", 0.1, 0.4), ("costă?", 0.5, 1.0))
+    main = _tr(("De", 0.1, 0.3), ("ce", 0.35, 0.5), ("să", 0.6, 0.8), ("-ți", 0.8, 0.95), ("faci", 1.0, 1.3))
+    build_captions(tl, "hook", hook)
+    build_captions(tl, "main", main)
+    text = " ".join(c.text for c in tl.captions)
+    assert "Cât" in text and "De" in text            # al doilea apel nu șterge subtitrările hook-ului
+    assert "să-ți" in text and " -ți" not in text    # cratima se lipește de cuvântul dinainte
+    build_captions(tl, "main", main)                 # refacerea unui asset nu le dublează
+    assert sum("Cât" in c.text for c in tl.captions) == 1
+
+
+def test_suspended_captions_stay_hidden_after_a_rebuild_and_a_cut():
+    from vedit.captions import build_captions, cut_holes
+    from vedit.timeline import ripple
+
+    tl = Timeline()
+    tl.add_clip("a", 0, 10)
+    tr = _tr(*[(f"w{k}", k + 0.1, k + 0.8) for k in range(10)])
+    build_captions(tl, "a", tr, style="bold_center")
+    tl.captions, _ = cut_holes(tl.captions, [(4.0, 6.0)])
+    tl.caption_holes = [(4.0, 6.0)]
+    build_captions(tl, "a", tr)                       # transcript_fix / punch-in refac subtitrările
+    assert not [c for c in tl.captions if c.start < 6.0 and c.end > 4.0]
+    old = tl.model_copy(deep=True)
+    tl.remove_range(0.0, 1.0)                         # tăietura mută și golul
+    ripple(old, tl)
+    assert tl.caption_holes and abs(tl.caption_holes[0][0] - 3.0) < 0.05

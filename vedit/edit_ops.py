@@ -40,7 +40,9 @@ def _in_range(tl: Timeline, t0: float, t1: float) -> list[Clip]:
         raise ValueError("end trebuie să fie > start")
     tl.split_at(t0)
     tl.split_at(t1)
-    return [c for c, s in zip(tl.clips, tl.starts()) if s >= t0 - 1e-3 and s + c.duration <= t1 + 1e-3]
+    # split_at nu lasă bucăți sub 2 cadre, deci o margine la mai puțin de 2 cadre de t0/t1 e chiar t0/t1
+    tol = 2 / tl.fps + 1e-3
+    return [c for c, s in zip(tl.clips, tl.starts()) if s >= t0 - tol and s + c.duration <= t1 + tol]
 
 
 def _ranges_tag(track: dict) -> str:
@@ -588,7 +590,10 @@ class EditOps:
             lv = (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255.0
             luma = np.full_like(luma, lv)
         bands = [round(float(x.mean()), 3) for x in np.array_split(luma, 3, axis=0)]
-        out: dict = {"luma": bands, "tone": "light" if float(luma.mean()) > 0.58 else "dark"}
+        # 12 benzi pentru cerneala textului: pe 3 benzi, banda din mijloc a unui vertical amestecă cerul / fața
+        # (deschise) cu un pulover închis de sub ele, iar textul pus pe pulover ieșea cu cerneală închisă
+        fine = [round(float(x.mean()), 3) for x in np.array_split(luma, 12, axis=0)]
+        out: dict = {"luma": bands, "luma12": fine, "tone": "light" if float(luma.mean()) > 0.58 else "dark"}
         try:
             from .faces import get_detector
 
@@ -675,6 +680,10 @@ class EditOps:
             if mo.image_file(m.path) is None:
                 raise ValueError(f"images.{k}: {aid} nu e o poză (png, jpg, webp)")
         warnings = mo.validate(block, params, end - start, images)
+        if block == "bl_scene":   # montajul ia o copie înghețată a scenei (blender.snapshot)
+            from .motion import blender as bl
+
+            params["rev"] = bl.snapshot(self.dir, str(params["scene"]))
         if style:
             mo.resolve_style(style)
         path: list[list[float]] = []
@@ -705,6 +714,97 @@ class EditOps:
                                 f"cadru (sau altă persoană); oprește-l la tăietură (end={cuts[0]:.2f})")
         note = ("\nAvertismente: " + "; ".join(warnings)) if warnings else ""
         return f"{mv.id} adăugat ({block}, {start:.2f}-{end:.2f}s{', în spate' if behind else ''}){note}\n{self.tl.view()}"
+
+    # ------------------------------------------------------------------ Blender: scenele 3D ale proiectului
+    def _bl_style(self) -> dict:
+        from . import motion as mo
+
+        tl = self.tl
+        return mo.resolve_style(tl.motion_style, tl.motion_palette, getattr(tl.brand, "highlight", None) or None)
+
+    def blender_scene(self, scene: str, code: str, duration: float = 4.0, assets: list[str] | None = None,
+                      values: dict | None = None) -> str:
+        """Cod bpy pe scena 3D `scene` (o face dacă lipsește, la rezoluția și fps-ul montajului). Blocurile bl_scene
+        de pe montaj care o folosesc trec pe noua versiune."""
+        from .motion import blender as bl
+
+        if not 0.2 <= duration <= 60:
+            raise ValueError("duration: 0.2-60 s (lungimea unei scene noi)")
+        files = {}
+        for aid in assets or []:
+            m = self.s.assets.get(aid)
+            if m is None:
+                raise ValueError(f"assets: nu există {aid}")
+            from .motion import image_file
+
+            files[aid] = image_file(m.path) or m.path
+        tl = self.tl
+        r = bl.scene_exec(self.dir, scene, code, files, tl.width, tl.height, tl.fps, duration, self._bl_style(), values)
+        moved = self._bl_refresh(scene)
+        sc = r["scene"]
+        obs = ", ".join(f"{o['name']}({o['type'].lower()}{', anim' if o['anim'] else ''})" for o in sc["objects"][:30])
+        a, b = sc["frames"]
+        lines = [f"scena {scene}: cadrele {a}-{b} ({(b - a + 1) / sc['fps']:.2f} s la {sc['fps']:g} fps), "
+                 f"{sc['engine'].replace('BLENDER_', '').lower()}, {'transparentă' if sc['transparent'] else 'cu fundal'}, "
+                 f"{sc['view']}, camera {sc['camera'] or 'LIPSĂ'}",
+                 f"{sc['count']} obiecte: {obs}" + (" ..." if sc["count"] > 30 else "")]
+        if moved:
+            lines.append(f"pe montaj, actualizate: {', '.join(moved)}")
+        if r["out"].strip():
+            lines.append("print:\n" + r["out"].strip()[-3000:])
+        return "\n".join(lines)
+
+    def _bl_refresh(self, scene: str) -> list[str]:
+        from .motion import blender as bl
+
+        users = [m for m in self.tl.motion if m.block == "bl_scene" and m.params.get("scene") == scene]
+        if not users:
+            return []
+        rev = bl.snapshot(self.dir, scene)
+        with self.edit() as tl:
+            for m in tl.motion:
+                if m.block == "bl_scene" and m.params.get("scene") == scene:
+                    m.params = {**m.params, "rev": rev}
+        return [m.id for m in users]
+
+    def blender_look(self, scene: str, at: str = "0") -> str:
+        """Cadre din scenă (secunde din scenă, ex. „0,1.5,3”), pe gri, la jumătate din rezoluție: PNG în renders/."""
+        import cv2
+
+        from .motion import blender as bl
+
+        times = [float(x) for x in str(at).split(",") if x.strip()][:4] or [0.0]
+        tl = self.tl
+        w, h = max(2, tl.width // 2), max(2, tl.height // 2)
+        tiles = []
+        for t in times:
+            png = bl.scene_still(self.dir, scene, t, w, h, tl.fps, self._bl_style())
+            im = cv2.imdecode(np.frombuffer(png, np.uint8), cv2.IMREAD_UNCHANGED)
+            if im.shape[2] == 4:   # pe gri: se vede și ce e transparent
+                a = im[..., 3:4].astype(np.float32) / 255
+                im = (im[..., :3] * a + np.full_like(im[..., :3], 100) * (1 - a)).astype(np.uint8)
+            tiles.append(im)
+        gap = np.full((h, 8, 3), 20, np.uint8)
+        row = [tiles[0]]
+        for t in tiles[1:]:
+            row += [gap, t]
+        out = self.dir / "renders" / f"blender_{scene}.png"
+        cv2.imwrite(str(out), np.hstack(row))
+        return f"{out} (scena {scene} la {', '.join(f'{t:g}' for t in times)} s; gri = transparent)"
+
+    def blender_undo(self, scene: str) -> str:
+        from .motion import blender as bl
+
+        bl.scene_undo(self.dir, scene)
+        moved = self._bl_refresh(scene)
+        return f"scena {scene}: înapoi la versiunea de dinainte" + (f"; actualizate {', '.join(moved)}" if moved else "")
+
+    def blender_scenes(self) -> str:
+        from .motion import blender as bl
+
+        names = bl.scenes(self.dir)
+        on = {m.params.get("scene"): m.id for m in self.tl.motion if m.block == "bl_scene"}
+        return "\n".join(f"- {n}" + (f" (pe montaj: {on[n]})" if n in on else "") for n in names) or "nicio scenă"
 
     def motion_remove(self, ids: str) -> str:
         want = set(_ids(ids))
@@ -1125,6 +1225,7 @@ class EditOps:
         sub.graphics = [g.model_copy(update={"start": max(g.start, 0.0)}) for g in shift(tl.graphics)]
         sub.captions = [x.model_copy(update={"start": max(x.start, 0.0)}) for x in shift(tl.captions)] \
             if captions else []
+        sub.caption_holes = []  # subtitrările de aici sunt deja tăiate
         sub.texts = [x.model_copy(update={"start": max(x.start, 0.0)}) for x in shift(tl.texts)]
         sub.beat_fx = [x.model_copy(update={"offset": x.offset - a}) for x in shift(tl.beat_fx)]
         broll = []
@@ -1191,7 +1292,7 @@ class EditOps:
         W, H = (tl.width // 2, tl.height // 2) if max(tl.width, tl.height) > 1280 else (tl.width, tl.height)
         for mv, j in zip(owners, jobs):
             layer = j["params"].get("_layer", "all")
-            if (mv.id, layer) in done or j["block"].startswith("ae_"):
+            if (mv.id, layer) in done or j["block"].startswith(("ae_", "bl_")):
                 continue
             done.add((mv.id, layer))   # ambele straturi: scrisul de mână din fața persoanei e doar pe „front”
             r = inspect(j["block"], j["params"], j["style"], W, H, j["duration"], j.get("images"))
@@ -1298,7 +1399,7 @@ class EditOps:
         cache: dict[str, mixcheck.SfxInfo] = {}
 
         def path_of(s) -> str:
-            return str(self.s.assets[s.kind].path if s.kind in self.s.assets else sfx_path(s.kind, s.at))
+            return str(self.s.assets[s.kind].path if s.kind in self.s.assets else sfx_path(s.kind, s.at, s.variant))
 
         def info(s) -> mixcheck.SfxInfo:
             p = path_of(s)
@@ -1322,7 +1423,10 @@ class EditOps:
             stats["atenție"] = "fără transcriere: mascarea pe cuvinte nu s-a verificat"
         return mixcheck.report(issues, stats)
 
-    def sfx_add(self, kind: str, at: float, volume_db: float = -8.0) -> str:
+    def sfx_add(self, kind: str, at: float, volume_db: float = -8.0, variant: str = "", dur: float = 0.0) -> str:
+        from .sfx import BEDS
+        from .sfxlib import index, lib_dir
+
         if kind not in SFX_KINDS:
             m = self.s.assets.get(kind)
             if m is None or not m.has_audio:
@@ -1331,10 +1435,57 @@ class EditOps:
             raise ValueError("volume_db între -40 și 6")
         if not 0 <= at < self.tl.duration:
             raise ValueError(f"at în afara montajului (0-{self.tl.duration:.2f}s)")
+        if dur and not 0.05 <= dur <= 60:
+            raise ValueError("dur între 0.05 și 60 s (0 = tot sunetul)")
+        if variant:  # doar o cale din indexul bibliotecii, pentru tipul ăsta (din sfx_search)
+            items = index().get(kind) or []
+            if not any(x["file"] == variant for x in items) or not (lib_dir() / variant).is_file():
+                raise ValueError(f"varianta „{variant}” nu e în bibliotecă la „{kind}”; caută cu sfx_search "
+                                 "(și ia-o cu sfx_fetch dacă e doar în catalog)")
+        elif kind in BEDS and not index().get(kind):
+            raise ValueError(f"„{kind}” e un pat de sunet real, fără variantă sintetizată: ia-l întâi din catalog "
+                             f"(sfx_search kind={kind}, apoi sfx_fetch)")
         with self.edit() as tl:
-            s = Sfx(id=_new_id("x", {x.id for x in tl.sfx}), kind=kind, at=round(at, 3), volume_db=volume_db)
+            s = Sfx(id=_new_id("x", {x.id for x in tl.sfx}), kind=kind, at=round(at, 3), volume_db=volume_db,
+                    variant=variant or None, dur=round(dur, 3) if dur else None)
             tl.sfx.append(s)
         return f"{s.id} adăugat\n{self.tl.view()}"
+
+    def overlay_add(self, kind: str, start: float, duration: float, opacity: float = 0.8, blend: str = "",
+                    variant: str = "", speed: float = 1.0) -> str:
+        from . import overlaylib
+        from .timeline import Overlay
+
+        if kind not in overlaylib.KINDS:
+            raise ValueError(f"overlay necunoscut; tipuri: {', '.join(overlaylib.KINDS)}")
+        if not overlaylib.index().get(kind):
+            raise ValueError(f"biblioteca n-are „{kind}”: rulează `vedit-overlays fetch`")
+        if blend and blend not in overlaylib.BLENDS:
+            raise ValueError(f"blend: {', '.join(overlaylib.BLENDS)}")
+        if variant and not any(x["file"] == variant for x in overlaylib.index()[kind]):
+            raise ValueError(f"varianta „{variant}” nu e în bibliotecă (vezi overlay_list)")
+        if not 0 <= start < self.tl.duration:
+            raise ValueError(f"start în afara montajului (0-{self.tl.duration:.2f}s)")
+        if not 0.1 <= duration <= 600 or not 0.05 <= opacity <= 1 or not 0.25 <= speed <= 4:
+            raise ValueError("duration 0.1-600 s, opacity 0.05-1, speed 0.25-4")
+        with self.edit() as tl:
+            o = Overlay(id=_new_id("ov", {x.id for x in tl.overlays}), kind=kind, start=round(start, 3),
+                        duration=round(min(duration, tl.duration - start), 3), opacity=round(opacity, 3),
+                        blend=blend or None, variant=variant or None, speed=speed)
+            tl.overlays.append(o)
+        return f"{o.id} adăugat ({kind}, {o.start:.2f}-{o.end:.2f}s)\n{self.tl.view()}"
+
+    def overlay_remove(self, ids: str) -> str:
+        want = set(_ids(ids))
+        with self.edit() as tl:
+            if want == {"all"}:
+                tl.overlays = []
+            else:
+                missing = want - {x.id for x in tl.overlays}
+                if missing:
+                    raise KeyError(f"overlay-uri inexistente: {', '.join(sorted(missing))}")
+                tl.overlays = [x for x in tl.overlays if x.id not in want]
+        return self.tl.view()
 
     def sfx_remove(self, ids: str) -> str:
         want = set(_ids(ids))
@@ -1445,6 +1596,7 @@ class EditOps:
         tr = self.transcript(asset)
         by_id = {w.i: w for w in tr.words}
         changed = []
+        drop: set[int] = set()
         # separatorul e „|”; acceptăm și virgula înaintea unui nou „wN=” (agenții o folosesc des)
         for part in [x for x in re.split(r"\||,(?=\s*w\d+\s*=)", fixes) if x.strip().strip(",")]:
             part = part.strip().rstrip(",")
@@ -1455,11 +1607,26 @@ class EditOps:
             text = " ".join(text.split())
             if not m or int(m[1]) not in by_id:
                 raise ValueError(f"cuvânt inexistent: {wid.strip()}")
-            if not text or len(text) > 40:
-                raise ValueError("textul corectat: 1-40 caractere")
             w = by_id[int(m[1])]
+            if text == "-":
+                # a word Whisper split off or invented ("acest a" -> "acesta" + "-"): it goes, its time
+                # goes to the word before it, so the timing of the rest does not move
+                drop.add(w.i)
+                changed.append(f"w{w.i}: {w.text} -> (șters)")
+                continue
+            if not text or len(text) > 40:
+                raise ValueError("textul corectat: 1-40 caractere (sau '-' ca să ștergi cuvântul)")
             changed.append(f"w{w.i}: {w.text} -> {text}")
             w.text = text
+        if drop:
+            kept = []
+            for w in tr.words:
+                if w.i in drop:
+                    if kept:
+                        kept[-1].end = max(kept[-1].end, w.end)
+                    continue
+                kept.append(w)
+            tr.words = kept
         self.set_transcript(asset, tr)
         rebuilt = any((c.word_ids or [""])[0].startswith(f"{asset}:") for c in self.tl.captions)
         if rebuilt:
@@ -1932,7 +2099,33 @@ class EditOps:
         if not m.has_audio:
             raise ValueError(f"{aid} nu are sunet")
         env = np.asarray(self._cache(aid, "energy_0.25", lambda: energy(load_mono(m.path, sr=8000), 8000).tolist()))
-        return find(self.transcript(aid).words, env, 0.25, n, min_len, max_len)
+        from .promo import overlap
+
+        ads, said = self.promo(aid, with_mentions=True)
+        # cere mai mulți candidați, ca după ce scoatem reclamele să rămână tot `n`
+        got = find(self.transcript(aid).words, env, 0.25, min(20, n + 2 * len(ads) + len(said)), min_len, max_len)
+        got = [h for h in got if overlap(h["start"], h["end"], ads) <= 0.25]
+        for h in got:   # produsul pomenit în fragment: rămâne (poate fi conținut bun), dar coboară și se vede de ce
+            hit = [m["said"] for m in said if h["start"] <= m["start"] < h["end"]]
+            if hit:
+                h["score"] = round(h["score"] - 1.5, 2)
+                h["why"].append(f"pomenește produsul lui ({hit[0]})")
+        return sorted(got, key=lambda h: -h["score"])[:n]
+
+    def promo(self, asset: str, with_mentions: bool = False):
+        """Reclamele din sursă (sponsor, autopromovare, „abonează-te”), în timp sursă (vezi promo.py); cu
+        with_mentions, și (blocuri, mențiunile produsului în conținut). Cu VEDIT_SPONSORBLOCK=1 și un video de
+        YouTube descărcat cu yt-dlp se adaugă și segmentele SponsorBlock (baza lor e CC BY-NC-SA 4.0)."""
+        import os
+
+        from . import promo
+
+        m = self._asset(asset)
+        sb: list[dict] = []
+        if os.environ.get("VEDIT_SPONSORBLOCK") == "1" and (vid := promo.youtube_id(m.path)):
+            sb = self._cache(asset, "sponsorblock", lambda: promo.sponsorblock(vid))
+        blocks, said = promo.analyze(self.transcript(asset).words, sb)
+        return (blocks, said) if with_mentions else blocks
 
     def hook_teaser(self, start: float, end: float, text: str = "", sfx: bool = True) -> str:
         """Cel mai tare moment [start, end) din montaj e pus și la ÎNCEPUT, ca teaser (2-5 s), apoi flash și

@@ -511,3 +511,21 @@ def test_reel_plan_amounts_hook_and_cuts():
     sc = reelplan.scene(h, 1, 4.5, clip_start=3.0, words=words, idx=7)       # tăietura la 4.5
     assert sc["block"] == "stat" and sc["params"]["value"] == 50000 and sc["end"] <= 4.3 and sc["start"] >= 3.0
     assert reelplan.scene(h, 1, 3.9, clip_start=3.7, words=words, idx=7) is None   # clip prea scurt: sare
+
+
+def _spoken(durations):
+    from vedit.reelcheck import check
+    from vedit.timeline import Caption, Clip, Timeline
+
+    clips = [Clip(id=f"c{i}", asset="a", src_in=0, src_out=d) for i, d in enumerate(durations)]
+    t = Timeline(width=1080, height=1920, clips=clips,
+                 captions=[Caption(start=0, end=sum(durations), text="ceva spus")])
+    return [i for i in check(t) if "cadre de" in i.line()]
+
+
+def test_spoken_reel_cut_too_fast_is_flagged():
+    assert _spoken([1.5] * 12)
+
+
+def test_spoken_reel_at_measured_pace_is_not():
+    assert not _spoken([3.5] * 8)

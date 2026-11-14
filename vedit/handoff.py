@@ -180,7 +180,7 @@ def build(p, name: str = "handoff") -> dict:
     if tl.sfx:
         track, last = [], -1.0
         for i, sx in enumerate(sorted(tl.sfx, key=lambda q: q.at)):
-            src = os.path.abspath(p.s.assets[sx.kind].path) if sx.kind in p.s.assets else str(sfx_path(sx.kind, sx.at))
+            src = os.path.abspath(p.s.assets[sx.kind].path) if sx.kind in p.s.assets else str(sfx_path(sx.kind, sx.at, sx.variant))
             local = media / f"sfx_{i:02d}_{Path(src).name}"
             shutil.copy(src, local)
             info = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",

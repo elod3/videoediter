@@ -38,12 +38,14 @@ def test_validate_rejects_bad_params():
 
 
 def test_every_block_has_a_template_and_styles_resolve():
+    from vedit.motion import blender as bl
     from vedit.motion import effectcraft as ec
 
     for b in mo.BLOCK_HELP:
-        if b == "ae_script":
+        if b in ("ae_script", "bl_script", "bl_scene"):
             continue
-        tpl = ec.AE / f"{b[3:]}.jsx" if b.startswith("ae_") else mo.BLOCKS / f"{b}.html"
+        tpl = (ec.AE / f"{b[3:]}.jsx" if b.startswith("ae_") else bl.BL / f"{b[3:]}.py" if b.startswith("bl_")
+               else mo.BLOCKS / f"{b}.html")
         assert tpl.exists(), b
     for name in mo.styles_list():
         st = mo.resolve_style(name, {"accent": "#123456", "dark": "#010203", "dark2": "#020304"})
@@ -203,7 +205,7 @@ def test_blocks_draw_the_same_frame_in_any_order():
         has_ill = False
     bad = {}
     for block, spec in mo.BLOCK_HELP.items():
-        if block.startswith("ae_") or block in ("image_card", "logo_reveal", "scene_card", "float_cards"):
+        if block.startswith(("ae_", "bl_")) or block in ("image_card", "logo_reveal", "scene_card", "float_cards"):
             continue
         if block.startswith("ill_") and not has_ill:
             continue

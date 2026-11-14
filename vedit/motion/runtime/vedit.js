@@ -37,6 +37,7 @@
       "--W": W + "px", "--H": H + "px", "--u": u + "px",
       "--font-display": S.font_display || "Montserrat", "--font-body": S.font_body || "Montserrat",
       "--font-accent": S.font_accent || S.font_display || "Montserrat",
+      "--fvs": S.fvs || "normal",
       // tipografia în 3 registre (stack_title, orbit_words): cuvântul uriaș condensat + scrisul de mână
       "--font-huge": S.font_huge || "League Gothic", "--font-script": S.font_script || "Kaushan Script",
       "--w-display": S.weight_display || 800, "--w-body": S.weight_body || 500,
@@ -91,11 +92,13 @@
       // ce e sub bloc (Motion.scene): fața [x, y, w, h] în cadru (0..1) sau null, luminozitatea pe 3 benzi
       face: scene.face && scene.face.length === 4 ? { x: scene.face[0], y: scene.face[1], w: scene.face[2], h: scene.face[3] } : null,
       luma: scene.luma || null,
+      luma12: scene.luma12 || null,
       // textul liber pus pe zona dintr-o bandă deschisă devine închis (altfel alb pe alb nu se citește)
-      autoInk: function (e, yFrac) {
+      autoInk: function (e, yFrac, over) {
         if (!V.luma) return;
-        var b = V.luma[Math.min(2, Math.max(0, Math.floor((yFrac == null ? .5 : yFrac) * 3)))];
-        if (b > 0.62) e.classList.add("on-light");
+        var L = V.luma12 && V.luma12.length ? V.luma12 : V.luma, n = L.length;
+        var b = L[Math.min(n - 1, Math.max(0, Math.floor((yFrac == null ? .5 : yFrac) * n)))];
+        if (b > (over == null ? 0.62 : over)) e.classList.add("on-light");
       },
       // unde cade baza cuvântului uriaș pus în spatele capului (px): capul (creștetul e cam la un sfert din fața
       // detectată deasupra ei) acoperă ~30% din înălțimea literelor; niciodată mai jos de mijlocul feței
@@ -264,6 +267,16 @@
                     { "--accent": P.accent_to, duration: 0.35, ease: "power2.inOut" }, at0);
         }
         if (P._dodge && (V.face || P._caps) && !(P._track || []).length) dodgeFace();
+        // styles without panels: a block's text sits straight on the footage, so where the footage under it is
+        // light (sky, plywood, a white wall) its white ink would vanish. Measured per panel, like V.autoInk.
+        if (S.panels === false && V.luma) {
+          Array.prototype.forEach.call(document.querySelectorAll("#stage .panel"), function (e) {
+            if (e.classList.contains("on-light")) return;
+            var r = e.getBoundingClientRect();
+            // big display text: dark ink wins from mid-grey up (white on luma 0.5 is ~3:1, dark ~6:1)
+            if (r.height > 0) V.autoInk(e, (r.top + r.height / 2) / H, 0.5);
+          });
+        }
         if (!V.noExit) {
           // fromTo, nu to: un `to` își ia startul din ce era pe ecran la prima desenare, care depinde de ordinea cadrelor
           tl.fromTo("#stage", { opacity: 1, filter: "blur(0px)", y: 0 },

@@ -65,6 +65,25 @@ Reguli:
   - `click` pe elemente de UI.
 - Volum -8..-14 dB: se aud, dar nu acoperă vocea. Pe podcast / interviu calm: puține sau deloc.
 - Dacă clientul a dat un fișier SFX, îl folosești cu `sfx_add(kind="a4", ...)`.
+- **Pachetul de editor** (sunete de studio din Sonniss GDC, `vedit-sfx pack`): `transition` (whoosh + lovitură,
+  vârful pe tăietură), `braam` (o dată pe clip), `thud`, `punch`, `tape_stop`, `scratch`, `typing`, `cash`, `paper`,
+  `tick`, `heartbeat`, `applause`, `laugh`, `cartoon`, `shimmer`. Sunetul care descrie ce se vede bate un whoosh
+  generic: bani → `cash`, document → `paper`, termen limită → `tick`.
+- **Paturi** (`room_tone`, `ambience`, `crowd`, `drone`, 25 s): sub voce la -24..-30 dB, cu `dur=`. Room tone-ul
+  umple golurile dintre jump cut-uri (tăcerea absolută sună a montaj); ambianța pune scena într-un loc.
+- Un sunet anume: `sfx_search("coin drop")` → din bibliotecă direct cu `sfx_add(..., variant=<cale>)`; din catalog
+  întâi `sfx_fetch(id)`. Ascultă-l cu `audio_listen` înainte, dacă nu ești sigur ce e.
+
+## Overlay-uri de editor (`overlay_add`, `overlay_list`)
+Footage real (Pexels), nu efecte desenate: `light_leak`, `film_burn`, `grain`, `dust`, `film_frame`, `vhs`, `bokeh`,
+`flare`. Se amestecă peste imagine (screen; grainmerge la grain), sub grafice și subtitrări.
+- `film_burn` / `light_leak` ca tranziție: 0,6-1,5 s, centrat pe tăietură, opacity 0.7-1. Rar (o dată, de două ori pe
+  clip), pe schimbările de capitol, nu pe fiecare tăietură.
+- `grain` pe tot clipul, opacity 0.15-0.3 (la 0.4 pe o față în lumină slabă arată a zgomot de senzor): leagă surse diferite (telefon + cameră + stock) și scoate „look-ul de
+  telefon”. Merge cu `color_grade` cald / film.
+- `dust` + `film_frame` doar la flashback / arhivă / „pe vremuri”; `vhs` doar la retro asumat.
+- `flare` pe o dezvăluire (logo, produs, titlu), cu `speed=0.5` ca să curgă încet.
+- Un singur look pe clip: nu amesteca vhs cu film_burn cu bokeh.
 
 ## Viteză
 - **Mișcări de cameră cu keyframe-uri** (`clip_keyframes`): punch-in expo cu motion blur pe cuvântul tare

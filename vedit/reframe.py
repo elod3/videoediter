@@ -128,3 +128,25 @@ def plan(samples: list[tuple[float, list[Face]]], t0: float, t1: float, cwf: flo
         else:
             merged.append(s)
     return merged
+
+
+def zoom_for_face(samples, seg: Segment, cwf: float, chf: float, target: float, max_zoom: float = 2.0) -> float | None:
+    """Zoom that makes the framed face `target` of the output height (0.10-0.16 = a talking close-up on a phone).
+    The face is the one nearest the segment's centre, median over the segment. Never past `max_zoom`, which the
+    caller sets so the crop is not upscaled (4K source -> 1080 output: 2x). None when no face is found."""
+    hs = []
+    for t, faces in samples:
+        if not (seg.t0 <= t <= seg.t1) or not faces:
+            continue
+        if cwf >= 1.0:   # no window yet (estimate for the whole clip): every face counts
+            hs += [f.h for f in faces]
+            continue
+        f = min(faces, key=lambda f: abs(f.x + f.w / 2 - seg.cx) + abs(f.y + f.h / 2 - seg.cy))
+        if abs(f.x + f.w / 2 - seg.cx) <= cwf / 2:
+            hs.append(f.h)
+    if not hs:
+        return None
+    hs.sort()
+    h = hs[len(hs) // 2]
+    z = target * chf / max(h, 1e-3)
+    return round(min(max(z, 1.0), max(max_zoom, 1.0)), 3)

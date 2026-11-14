@@ -34,6 +34,7 @@ def _no_installed_libraries(tmp_path_factory, monkeypatch):
     d = tmp_path_factory.mktemp("libs")
     monkeypatch.setenv("VEDIT_SFX_DIR", str(d / "sfx"))
     monkeypatch.setenv("VEDIT_MUSIC_DIR", str(d / "music"))
+    monkeypatch.setenv("VEDIT_OVERLAY_DIR", str(d / "overlays"))
     monkeypatch.setenv("VEDIT_ENCODER", "libx264")
 
 

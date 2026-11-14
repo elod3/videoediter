@@ -1,0 +1,62 @@
+<style>
+  #bg { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 42%, var(--bg2), var(--bg) 78%); }
+  #bg.accent { background: var(--accent); }
+  #bg.light { background: var(--ink); }
+  #center { position: absolute; left: 7%; right: 7%; top: 50%; transform: translateY(-50%); text-align: center; }
+  #top, #bottom { font-size: calc(var(--u)*6.2); color: var(--muted); }
+  #top { margin-bottom: calc(var(--u)*1.2); }
+  #bottom { margin-top: calc(var(--u)*1.6); color: var(--accent); font-family: var(--font-accent); font-size: calc(var(--u)*9.5); }
+  #word { font-size: calc(var(--u)*44); line-height: .92; color: var(--ink); }
+  .on-accent #word, .on-light #word { color: var(--bg); }
+  .on-accent #top, .on-light #top { color: var(--bg); opacity: .75; }
+  .on-accent #bottom, .on-light #bottom { color: var(--bg); }
+</style>
+<script>
+/* word_card: cartonaș pe tot ecranul pe cuvântul-cheie (reels virale; Iman 2022 „card de frază”, măsurat în
+   skills/motion-principles/references/iman.md): intră cu TĂIETURĂ SECĂ (fără fade), cuvântul lovește cu un pop
+   scurt, stă nemișcat, iese tot sec, înapoi pe vorbitor. 0,5-2 s. */
+function build(V) {
+  var P = V.P, tone = P.tone || "bg";
+  V.noExit = true;   // iese cu tăietura lui seacă, nu cu fade-ul comun al stilului
+  var st = document.getElementById("stage");
+  if (V.vertical) st.classList.add("vert");
+  if (tone === "accent") st.classList.add("on-accent");
+  if (tone === "light") st.classList.add("on-light");
+  var bg = V.el("div"); bg.id = "bg"; if (tone !== "bg") bg.classList.add(tone);
+  var c = V.el("div"); c.id = "center";
+  var top = P.top ? V.text(V.el("div", "body", c), P.top) : null;
+  if (top) top.id = "top";
+  var word = V.el("div", "display", c); word.id = "word";
+  // unitatea rămâne lipită de cifră („1.000 €” nu se rupe pe două rânduri)
+  V.text(word, String(P.word).replace(/ (€|lei|RON|%|\$|km|m²|mp)(?=\s|$)/g, "\u00a0$1"));
+  V.fit(word, V.W * 0.88, V.H * 0.36, 16);   // pornește uriaș (cifră scurtă = tot ecranul), fit îl strânge
+  var bottom = P.bottom ? V.text(V.el("div", "", c), P.bottom) : null;
+  if (bottom) bottom.id = "bottom";
+  // tăietură seacă: fundalul e acolo din primul cadru și dispare în ultimul
+  V.tl.set([bg, c], { opacity: 1 }, 0);
+  if (P.enter === "hyper") {
+    // hyper (stilul `hyper`: intrări de 0,2 s cu overshoot, stagger 25 ms, blur mare): literele lovesc pe rând
+    // literele stau în cuvântul lor (nowrap): rândul se rupe doar între cuvinte, nu „ACCE / SE”
+    var txt = word.textContent; word.textContent = "";
+    var ls = [];
+    txt.split(" ").forEach(function (wd, k) {
+      if (k) word.appendChild(document.createTextNode(" "));
+      var ws = V.el("span", "", word); ws.style.whiteSpace = "nowrap"; ws.style.display = "inline-block";
+      for (var i = 0; i < wd.length; i++) {
+        var sp = V.el("span", "", ws); sp.textContent = wd[i]; sp.style.display = "inline-block";
+        ls.push(sp);
+      }
+    });
+    V.tl.fromTo(ls, { y: "-0.55em", scale: 1.5, opacity: 0, filter: "blur(14px)" },
+      { y: 0, scale: 1, opacity: 1, filter: "blur(0px)", duration: .2, ease: "vPop", stagger: .025 }, 0);
+    V.tl.fromTo(c, { scale: 1.1 }, { scale: 1, duration: Math.max(.2, V.DUR), ease: "power2.out" }, 0);
+    V.tl.to(ls, { y: "0.35em", opacity: 0, filter: "blur(10px)", duration: .09, stagger: .01 }, Math.max(.25, V.DUR - .14));
+  } else {
+    V.tl.fromTo(word, { scale: .82 }, { scale: 1, duration: .22, ease: "vPop" }, 0);
+    V.tl.fromTo(word, { scale: 1 }, { scale: 1.04, duration: Math.max(.1, V.DUR - .3), ease: "none" }, .22);
+  }
+  if (top) V.tl.fromTo(top, { opacity: 0, y: V.u }, { opacity: 1, y: 0, duration: .18 }, .04);
+  if (bottom) V.tl.fromTo(bottom, { opacity: 0, y: -V.u }, { opacity: 1, y: 0, duration: .2 }, .12);
+  V.tl.set([bg, c], { opacity: 0 }, Math.max(.1, V.DUR - 1 / 30));
+}
+</script>

@@ -34,7 +34,10 @@ vedit-eval = "vedit.evals:main"
 vedit-admin = "vedit.api.admin:main"
 vedit-accounts = "vedit.publish.cli:main"
 vedit-sfx = "vedit.sfxlib:main"
+vedit-overlays = "vedit.overlaylib:main"
 vedit-music = "vedit.musiclib:main"
+vedit-blender = "vedit.blender_setup:main"
+vedit-listen = "vedit.listen:main"
 
 [build-system]
 requires = ["setuptools>=68"]

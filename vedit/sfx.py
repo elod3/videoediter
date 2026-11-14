@@ -30,14 +30,42 @@ SFX_HELP: dict[str, str] = {
     "camera": "declanșator de aparat foto - pe o poză care apare, pe un freeze frame",
     "glitch": "zgomot digital scurt - pe glitch, schimbări tech",
     "error": "sunet de greșeală - pe „ce să nu faci”, un X roșu",
+    "transition": "tranziție de editor (whoosh + lovitură), vârful pe tăietură - schimbare de scenă, capitol",
+    "braam": "corn de trailer, greu și lung - dezvăluirea mare, o singură dată pe clip",
+    "thud": "bufnitură surdă, joasă - un obiect care cade, un cuvânt apăsat, o cifră grea",
+    "punch": "pumn, lovitură scurtă și plină - pe un argument tăios, pe un zoom brusc",
+    "tape_stop": "banda care se oprește - când ceva se strică, „stai puțin”, oprirea muzicii",
+    "scratch": "zgârietură de vinil - „rewind”, contrazicere, schimbare bruscă de subiect",
+    "typing": "tastatură / mașină de scris - text care se scrie, căutare, mesaj",
+    "cash": "monede, casa de marcat - bani, preț, profit, vânzare",
+    "paper": "hârtie, pagină întoarsă - document, listă, contract, carte",
+    "tick": "ceas care ticăie - timp, termen limită, așteptare",
+    "heartbeat": "bătăi de inimă - tensiune, frică, momentul dinaintea rezultatului",
+    "applause": "aplauze - reușită, final, „bravo” (ironic sau sincer)",
+    "laugh": "râsete de public - glumă, poantă (rar: sună a sitcom)",
+    "cartoon": "efect de desen animat (boing, squeak) - umor, greșeală amuzantă",
+    "shimmer": "sclipire, magie - transformare, „before/after”, ceva care apare frumos",
+    "crowd": "pat de mulțime / walla (25 s) - eveniment, piață, oraș; sub voce, încet",
+    "drone": "pat de tensiune (25 s) - suspans, povestea care se întunecă; sub voce, încet",
+    "room_tone": "liniștea camerei (25 s) - umple golurile dintre tăieturi, ca tăcerea să nu sune moartă",
+    "ambience": "ambianță de loc (25 s): natură, stradă, cafenea - pune scena în lume; sub voce, încet",
 }
 # tipurile fără sunet sintetizat propriu folosesc unul apropiat, dacă biblioteca reală lipsește
-FALLBACK = {"buildup": "riser", "reverse": "riser", "camera": "click", "glitch": "swipe", "error": "bleep"}
+FALLBACK = {"buildup": "riser", "reverse": "riser", "camera": "click", "glitch": "swipe", "error": "bleep",
+            "transition": "whoosh", "braam": "bass_drop", "thud": "impact", "punch": "impact", "tape_stop": "bass_drop",
+            "scratch": "swipe", "typing": "click", "cash": "ding", "paper": "swipe", "tick": "click",
+            "heartbeat": "bass_drop", "applause": "whoosh", "laugh": "pop", "cartoon": "pop", "shimmer": "ding",
+            "crowd": "whoosh", "drone": "riser", "room_tone": "whoosh", "ambience": "whoosh"}
+# paturile nu au un echivalent sintetizat care să sune a ceva: fără bibliotecă, sfx_add le refuză
+BEDS = ("crowd", "drone", "room_tone", "ambience")
 
 durations: dict[str, float] = {
     "whoosh": 0.6, "pop": 0.12, "click": 0.03, "impact": 1.0,
     "riser": 1.5, "ding": 0.8, "swipe": 0.25, "bass_drop": 1.2, "bleep": 3.0,
     "buildup": 6.0, "reverse": 2.0, "camera": 0.6, "glitch": 0.5, "error": 0.6,
+    "transition": 2.0, "braam": 4.0, "thud": 0.8, "punch": 0.7, "tape_stop": 1.6, "scratch": 1.0, "typing": 4.0,
+    "cash": 1.6, "paper": 1.6, "tick": 4.0, "heartbeat": 4.0, "applause": 6.0, "laugh": 4.0, "cartoon": 1.5,
+    "shimmer": 2.5, "crowd": 25.0, "drone": 25.0, "room_tone": 25.0, "ambience": 25.0,
 }
 # unde cade momentul (vârful) față de începutul sunetului: sfx_auto pune risere/buildup-uri astfel încât să se
 # termine pe moment; biblioteca reală taie sunetele la aceleași valori (vezi sfxlib.SHAPE)
@@ -257,13 +285,18 @@ def write_wav(path: Path | str, x: np.ndarray, sr: int = SR) -> None:
     tmp.replace(path)
 
 
-def sfx_path(kind: str, at: float | None = None) -> Path:
+def sfx_path(kind: str, at: float | None = None, variant: str | None = None) -> Path:
     """Fișierul WAV al efectului: un sunet real din bibliotecă (vedit-sfx fetch), dacă există, altfel cel
-    sintetizat (generat la prima cerere, apoi din cache). `at` alege varianta, determinist."""
+    sintetizat (generat la prima cerere, apoi din cache). `at` alege varianta, determinist; `variant` (calea din
+    indexul bibliotecii) cere un sunet anume, dacă mai e acolo."""
     _check(kind)
     if kind != "bleep" and os.environ.get("VEDIT_SFX_SYNTH") != "1":
-        from .sfxlib import pick
+        from .sfxlib import lib_dir, pick
 
+        if variant:
+            p = (lib_dir() / variant).resolve()
+            if p.is_file() and p.is_relative_to(lib_dir().resolve()):
+                return p
         real = pick(kind, at or 0.0)
         if real is not None:
             return real

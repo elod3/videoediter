@@ -179,7 +179,7 @@ def build(p, name: str = "openfilm") -> dict:
     if tl.sfx:
         items = []
         for i, sx in enumerate(sorted(tl.sfx, key=lambda q: q.at)):
-            src = p.s.assets[sx.kind].path if sx.kind in p.s.assets else str(sfx_path(sx.kind, sx.at))
+            src = p.s.assets[sx.kind].path if sx.kind in p.s.assets else str(sfx_path(sx.kind, sx.at, sx.variant))
             rel = f"assets/sfx/{i:02d}_{Path(src).name}"
             shutil.copy(src, out / rel)
             info = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",

@@ -61,6 +61,19 @@ def test_blur_region_and_clear(vhome, talking_video):
     assert all(c.privacy is None for c in Project("br").tl.clips)
 
 
+def test_blur_region_on_rounded_clip_edges(vhome, talking_video):
+    # tg_clip, 28 oct: c0 se termina la 2.785 s, timeline_view arăta 2.78 / 2.79, iar intervalele luate de
+    # acolo dădeau „niciun clip în intervalul dat” (split_at nu taie sub 2 cadre, filtrul avea toleranță 1 ms)
+    p = Project("be")
+    p.add_asset(talking_video, "a0")
+    p.add_clip("a0", 0, 2.785)
+    p.add_clip("a0", 3.0, 8.0)
+    assert "zonă ascunsă" in mcp.blur_region("be", 0.0, 2.78, 0.1, 0.6, 0.3, 0.3)
+    assert "zonă ascunsă" in mcp.blur_region("be", 2.79, 7.785, 0.1, 0.6, 0.3, 0.3)
+    clips = Project("be").tl.clips
+    assert len(clips) == 2 and all(c.privacy is not None for c in clips)   # nicio bucată nouă de 5 ms
+
+
 def test_blur_faces_follows_face(vhome, moving_face_video):
     pytest.importorskip("cv2")
     p = Project("bf")

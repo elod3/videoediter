@@ -11,6 +11,8 @@ amator pune sunete *pe* imagine. Un profesionist decide ce *trebuie să simtă* 
 potrivit, sau liniștea.
 
 Sursele și cifrele sunt în `references/surse.md`, teoria pe larg în `references/teorie.md`.
+Ca să afli ce e într-un sunet (vârful unui efect, drop-ul, tempo-ul, dacă se aude pe telefon) sau să cauți
+unul după sens: skill-ul `sound-listen` (`audio_listen`, `audio_search`).
 
 ## 1. Trei familii, nu „sunete”
 
@@ -135,6 +137,17 @@ strânsă: vocea uniformă (vedit normalizează pe clipuri; diferențe > 4 LUFS 
 | `tempo: chill` | Iman, documentar, premium | whoosh-uri la ≥4,5 s, pop/click cu −2 dB |
 | `tempo: hyper` | energic, sport, hyper motion | whoosh-uri la ≥1,2 s, pop/click cu +1 dB |
 | `sfx_profile: sparse` | `iman_*`, `film` | fără pop/click; thump pe ce se numără, un sunet la intrarea în scenă |
+
+## 10b. Biblioteca (de unde vin sunetele)
+
+- **Sonniss GDC** (2015-2026, ~7500 de fișiere de studio, ~1350 de biblioteci profesionale: Cinematic Sound Design,
+  BluezoneCorp, Federico Soler, Rescopic, 344 Audio, CB Sound Design...): royalty-free, comercial, fără atribuire.
+  Catalogul (doar numele) e în repo; sunetele se descarcă la cerere, unul câte unul. Calitatea 2 în `pick`: bat
+  pachetele CC0.
+- **CC0** (VideoEditingSFX, Kenney): rămân ca rezervă.
+- Ce NU folosim: sunetele-meme (vine boom, bruh, „emotional damage”): sunt înregistrări cu drepturi, prinse de
+  Content ID, și sună a template. Zapsplat gratuit (cere credit), Freesound CC-BY-NC (necomercial).
+- Detalii, surse și ce am măsurat: `references/biblioteca.md`.
 
 ## 11. Verificarea
 

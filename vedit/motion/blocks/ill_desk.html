@@ -15,6 +15,7 @@
 function build(V) {
   var P = V.P;
   return ILL.load().then(function (gltf) {
+    if (P.look !== "3d") return flat(V, P, gltf);
     var w = ILL.world(V, { fogNear: 8, fogFar: 24 });
     var C = w.colors, D = V.DUR;
     w.skyline(3, -7, -30, 50, 3.5);
@@ -34,17 +35,7 @@ function build(V) {
     man.pos.z = 0.28; man.pos.ry = Math.PI;              // stă pe scaun, cu fața la laptop
     man.play(P.pose === "talk" ? "Sitting_Talking_Loop" : "Sitting_Idle_Loop", 0, D + 1);
 
-    var items = (P.items || []).slice(0, 4), n = items.length;
-    items.forEach(function (it, i) {
-      var el = V.el("div", "note body");
-      el.appendChild(document.createElement("i"));
-      var m = String(it).match(/^([+\-]?[$€]?[\d.,]+[KkM]?\s*(lei|€|\$)?)(.*)$/);
-      if (m) { var b = document.createElement("b"); V.text(b, m[1]); el.appendChild(b); if (m[3]) el.appendChild(document.createTextNode(m[3])); }
-      else V.text(el, it);
-      el.style.top = (V.vertical ? 24 : 16) + i * (V.vertical ? 7.2 : 11) + "%";
-      var at = P.times && P.times[i] != null ? Number(P.times[i]) : 0.6 + i * Math.max(0.5, (D - 1.6) / Math.max(n, 1));
-      V.tl.fromTo(el, { opacity: 0, y: -V.u * 2, scale: 0.92 }, { opacity: 1, y: 0, scale: 1, duration: 0.4, ease: "vPop" }, at);
-    });
+    notes(V, P);
     // camera: 3/4 din față, se apropie lent (ca un dolly), privește spre om și laptop
     var c = w.cam;
     V.tl.fromTo(c, { x: 1.1, y: 1.9, z: -2.9, tx: -0.15, ty: 1.05, tz: 0.15 },
@@ -54,5 +45,51 @@ function build(V) {
       V.reveal(t2, 0.15, { y: V.u });
     }
   });
+}
+
+/* notificările de deasupra (aceleași în ambele variante) */
+function notes(V, P) {
+  var items = (P.items || []).slice(0, 4), n = items.length, D = V.DUR;
+  items.forEach(function (it, i) {
+    var el = V.el("div", "note body");
+    el.appendChild(document.createElement("i"));
+    var m = String(it).match(/^([+\-]?[$€]?[\d.,]+[KkM]?\s*(lei|€|\$)?)(.*)$/);
+    if (m) { var b = document.createElement("b"); V.text(b, m[1]); el.appendChild(b); if (m[3]) el.appendChild(document.createTextNode(m[3])); }
+    else V.text(el, it);
+    el.style.top = (V.vertical ? 22 : 14) + i * (V.vertical ? 7.2 : 11) + "%";
+    var at = P.times && P.times[i] != null ? Number(P.times[i]) : 0.6 + i * Math.max(0.5, (D - 1.6) / Math.max(n, 1));
+    V.tl.fromTo(el, { opacity: 0, y: -V.u * 2, scale: 0.92 }, { opacity: 1, y: 0, scale: 1, duration: 0.4, ease: "vPop" }, at);
+  });
+}
+
+/* varianta 2D (implicită): din profil, omul la masă cu laptopul deschis spre el (ecranul în accent), notificările
+   deasupra; camera fixă, cu o apropiere lentă */
+function flat(V, P, gltf) {
+  var w = ILL.flat(V, { span: V.vertical ? 4.2 : 3 });
+  var C = w.colors, span = w.span, D = V.DUR;
+  w.backdrop(4, -8, C.tone(0.15, 0.55), 0, 40, 1.5, 5);
+  w.ground(0, C.tone(0.28, 0.45));
+  w.ground(-0.4, C.tone(0.19, 0.5));
+  var top = 0.74, dx = 0.5;
+  w.box(0.9, 0.05, 0.6, C.tone(0.42, 0.4), dx, top - 0.05, 0);                 // masa
+  w.box(0.05, top - 0.05, 0.5, C.tone(0.3, 0.5), dx + 0.38, 0, 0);
+  w.box(0.45, 0.05, 0.45, C.tone(0.34, 0.5), -0.12, 0.44, 0);                  // scaunul
+  w.box(0.05, 0.5, 0.45, C.tone(0.3, 0.5), -0.36, 0.47, 0);
+  w.box(0.05, 0.44, 0.05, C.tone(0.3, 0.5), -0.12, 0, 0);
+  w.box(0.42, 0.025, 0.3, C.tone(0.6, 0.25), dx - 0.04, top, 0);              // laptopul: baza
+  var scr = w.hot(w.box(0.04, 0.34, 0.3, C.accent, dx + 0.17, top, 0));        // ecranul (obiectul cald)
+  scr.rotation.z = 0.25;
+  var man = w.person(gltf);
+  man.pos.x = -0.08; man.pos.ry = Math.PI / 2;
+  man.play(P.pose === "talk" ? "Sitting_Talking_Loop" : "Sitting_Idle_Loop", 0, D + 1);
+  var z = { s: 1 };
+  w.cam.x = w.cam.tx = 0.25; w.cam.y = w.cam.ty = span * 0.36;
+  V.tl.fromTo(z, { s: 1 }, { s: 1.12, duration: D, ease: "power1.inOut" }, 0);
+  w.tickers.push(function () { w.camera.zoom = z.s; w.camera.updateProjectionMatrix(); });
+  notes(V, P);
+  if (P.title) {
+    var t2 = V.el("div", "display"); t2.id = "title"; V.text(t2, P.title);
+    V.reveal(t2, 0.15, { y: V.u });
+  }
 }
 </script>

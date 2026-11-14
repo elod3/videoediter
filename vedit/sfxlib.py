@@ -3,6 +3,7 @@
     vedit-sfx fetch           # descarcă sursele din sfx_sources.json, verifică sha256, pregătește fișierele
     vedit-sfx import <folder> # adaugă un pachet al tău (Sonniss, cumpărat, înregistrat), clasat după numele fișierelor
     vedit-sfx list            # ce e în bibliotecă
+    vedit-sfx search / get / pack   # catalogul Sonniss GDC, luat la cerere (vezi sfxcatalog.py)
 
 Fiecare sunet e pregătit o dată (48 kHz stereo, liniștea tăiată, aceeași tărie: LOUD_DB, vârful sub -1 dBFS) și tăiat după rolul lui,
 ca să cadă la fel ca efectul sintetizat pe care îl înlocuiește: whoosh-ul are vârful în același loc, riser-ul se
@@ -36,6 +37,12 @@ SHAPE = {
     "buildup": ("peak", 6.0, 0.2), "reverse": ("peak", 2.0, 0.05),
     "impact": ("onset", 1.6), "bass_drop": ("onset", 2.2), "pop": ("onset", 0.35), "click": ("onset", 0.25),
     "ding": ("onset", 1.2), "camera": ("onset", 0.9), "glitch": ("onset", 0.6), "error": ("onset", 0.8),
+    # tipurile din pachetul de editor (sfxcatalog): lovituri, foley, oameni, paturi
+    "transition": ("peak", 0.8, 1.2), "braam": ("onset", 4.0), "thud": ("onset", 0.8), "punch": ("onset", 0.7),
+    "tape_stop": ("onset", 1.6), "scratch": ("onset", 1.0), "typing": ("onset", 4.0), "cash": ("onset", 1.6),
+    "paper": ("onset", 1.6), "tick": ("onset", 4.0), "heartbeat": ("onset", 4.0), "applause": ("onset", 6.0),
+    "laugh": ("onset", 4.0), "cartoon": ("onset", 1.5), "shimmer": ("onset", 2.5),
+    "crowd": ("bed", 25.0), "drone": ("bed", 25.0), "room_tone": ("bed", 25.0), "ambience": ("bed", 25.0),
 }
 HIT_LATE = 0.12   # la efectele „onset” (impact, pop, ding...), vârful mai târziu de atât față de început = desincronizat
 LOUD_DB = -16.0   # RMS-ul celei mai tari ferestre de 100 ms, la fel pentru toate: tipul își pune singur nivelul la mix
@@ -165,7 +172,9 @@ def prepare(src: Path, kind: str, dst: Path) -> float:
     off = len(env) - int(np.argmax(env[::-1] > thr))
     x, env = x[on:off], env[on:off]
     shape = SHAPE[kind]
-    if shape[0] == "peak":  # vârful energiei (fereastră de 20 ms) cade la `pre` secunde de la început
+    if shape[0] == "bed":  # pat (ambianță, room tone): se păstrează cum e, doar tăiat la lungime
+        x = x[: int(shape[1] * SR)]
+    elif shape[0] == "peak":  # vârful energiei (fereastră de 20 ms) cade la `pre` secunde de la început
         win = int(SR * 0.02)
         rms = np.sqrt(np.convolve((x ** 2).mean(1), np.ones(win) / win, mode="same"))
         p = int(rms.argmax())
@@ -197,9 +206,13 @@ def prepare(src: Path, kind: str, dst: Path) -> float:
     return round(len(x) / SR, 3)
 
 
-def _add(root: Path, idx: dict, src: Path, kind: str, name: str, source: str, license_: str, q: int = 1) -> bool:
+def rel_path(kind: str, source: str, name: str) -> str:
     safe = re.sub(r"[^a-z0-9_-]+", "-", name.lower()).strip("-")[:60] or "sfx"
-    rel = f"{kind}/{source}-{safe}.wav"
+    return f"{kind}/{source}-{safe}.wav"
+
+
+def _add(root: Path, idx: dict, src: Path, kind: str, name: str, source: str, license_: str, q: int = 1) -> bool:
+    rel = rel_path(kind, source, name)
     try:
         dur = prepare(src, kind, root / rel)
     except (ValueError, subprocess.CalledProcessError) as e:
@@ -365,8 +378,36 @@ def main(argv: list[str] | None = None) -> int:
     i.add_argument("--license", required=True, help="ex. „CC0”, „Sonniss GDC royalty-free”, „cumpărat de la X”")
     sub.add_parser("list")
     sub.add_parser("audit", help="taie loviturile târzii și măsoară ce se aude pe telefon (biblioteca existentă)")
+    se = sub.add_parser("search", help="caută în catalogul Sonniss GDC (~7500 de sunete de studio)")
+    se.add_argument("query", nargs="*")
+    se.add_argument("--kind")
+    se.add_argument("-n", type=int, default=25)
+    g = sub.add_parser("get", help="descarcă din catalog doar fișierele cu id-urile date")
+    g.add_argument("ids", nargs="+")
+    g.add_argument("--kind")
+    pk = sub.add_parser("pack", help="pachetul de editor: cele mai bune fișiere din catalog pe fiecare tip")
+    pk.add_argument("--per-kind", type=int, default=12)
+    pk.add_argument("--kinds", help="ex. whoosh,paper,cash (implicit toate)")
+    sub.add_parser("catalog", help="(mentenanță) recitește cuprinsul arhivelor Sonniss și rescrie catalogul")
     a = ap.parse_args(argv)
-    if a.cmd == "fetch":
+    if a.cmd in ("search", "get", "pack", "catalog"):
+        from . import sfxcatalog as sc
+
+        if a.cmd == "search":
+            for f in sc.search(" ".join(a.query), a.kind, a.n):
+                print(f"{f['id']}  {(f['kind'] or '?'):<10} ~{f['est']:>5.1f}s  {f['p'][:120]}")
+            return 0
+        if a.cmd == "get":
+            for fid in a.ids:
+                sc.fetch_file(sc.by_id(fid), a.kind)
+        elif a.cmd == "pack":
+            res = sc.pack(a.per_kind, a.kinds.split(",") if a.kinds else None)
+            print("adăugate: " + ", ".join(f"{k} {n}" for k, n in res.items()))
+        else:
+            print(f"{sc.build(sc.load()['archives'])} fișiere în catalog")
+            return 0
+        res = {k: len(v) for k, v in index().items()}
+    elif a.cmd == "fetch":
         res = fetch(only=a.only)
     elif a.cmd == "import":
         res = import_dir(Path(a.folder).expanduser(), a.license)

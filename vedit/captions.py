@@ -33,9 +33,50 @@ STYLES = {
 SPEAKER_COLORS = ["&HFFFFFF&", "&H00E5FF&", "&HFFE000&", "&H7CFF7C&", "&HC080FF&"]
 
 
+def cut_holes(caps: list[Caption], holes) -> tuple[list[Caption], int]:
+    """Scoate subtitrările din intervalele [start, end) (acolo stă un text mare). Subtitrarea prinsă la margine e
+    scurtată; bucățile rămase sub 0.3 s se scot complet. Întoarce (subtitrările rămase, câte au fost atinse)."""
+    n = 0
+    for start, end in holes:
+        kept = []
+        for c in caps:
+            if c.end <= start or c.start >= end:
+                kept.append(c)
+                continue
+            n += 1
+            if c.start < start and start - c.start >= 0.3:      # păstrăm capul de dinainte
+                kept.append(c.model_copy(update={"end": round(start, 3)}))
+            elif c.end > end and c.end - end >= 0.3:            # păstrăm coada de după
+                kept.append(c.model_copy(update={"start": round(end, 3)}))
+        caps = kept
+    return caps, n
+
+
+def _inside(w, a: float, b: float) -> bool:
+    """most of word `w` lies in [a, b] (and it starts in it): cuts on silences keep their edge words"""
+    if w.start >= a - 0.05 and w.end <= b + 0.05:
+        return True
+    dur = max(w.end - w.start, 1e-3)
+    inside = min(w.end, b) - max(w.start, a)
+    return inside / dur >= 0.5 or (w.start >= a - 0.05 and inside >= 0.25)
+
+
+def _glue(ws: list) -> list:
+    """Whisper desparte cratima românească în cuvinte („să” „-ți”, „m” „-am”, „timber frame” „-ul”): bucata cu
+    cratimă se lipește de cuvântul dinainte, ca subtitrarea să nu rupă „să-ți” pe două rânduri."""
+    out: list = []
+    for w in ws:
+        if out and len(w.text) > 1 and w.text.startswith("-") and w.start - out[-1].end < 0.3:
+            out[-1] = out[-1].model_copy(update={"text": out[-1].text + w.text, "end": w.end})
+        else:
+            out.append(w)
+    return out
+
+
 def build_captions(tl: Timeline, asset: str, tr: Transcript, style: str | None = None,
                    speaker_colors: bool | None = None) -> int:
-    """Mapează cuvintele din sursă pe timeline (respectând tăieturile) și le grupează."""
+    """Mapează cuvintele din sursă pe timeline (respectând tăieturile) și le grupează. Refac doar subtitrările
+    acestui asset; ale celorlalte (un hook filmat separat) rămân."""
     style = style or tl.caption_style
     if style not in STYLES:
         raise ValueError(f"stil necunoscut {style}; disponibile: {', '.join(STYLES)}")
@@ -53,7 +94,9 @@ def build_captions(tl: Timeline, asset: str, tr: Transcript, style: str | None =
     for clip, start in placements:
         if clip.asset != asset:
             continue
-        ws = [w for w in tr.words if w.start >= clip.src_in - 0.05 and w.end <= clip.src_out + 0.05]
+        # a word counts if most of it is inside the clip: Whisper often stretches a word's end over the pause
+        # after it, so a tight cut (on the silence) would otherwise drop the last word of the clip
+        ws = _glue([w for w in tr.words if _inside(w, clip.src_in, clip.src_out)])
         runs: list[list] = []  # o captură nu amestecă doi vorbitori și nu trece peste o pauză lungă
         for w in ws:
             if runs and runs[-1][-1].spk == w.spk and w.start - runs[-1][-1].end < 0.7:
@@ -72,12 +115,16 @@ def build_captions(tl: Timeline, asset: str, tr: Transcript, style: str | None =
                                     word_durs=[round((w.end - w.start) / clip.speed, 3) for w in chunk],
                                     word_ids=[f"{asset}:w{w.i}" for w in chunk],
                                     speaker=chunk[0].spk))
+    # subtitrările altor asseturi rămân (hook-ul dintr-un fișier separat): se refac doar ale acestui asset
+    keep = [c for c in tl.captions if c.word_ids and not c.word_ids[0].startswith(f"{asset}:")]
+    n = len(caps)
+    caps = sorted(keep + caps, key=lambda c: c.start)
     # fără goluri mici între captions (evită flicker)
     for x, y in zip(caps, caps[1:]):
         if 0 < y.start - x.end < 0.3:
             x.end = y.start
-    tl.captions = caps
-    return len(caps)
+    tl.captions = cut_holes(caps, tl.caption_holes)[0]
+    return n
 
 
 def _ts(t: float) -> str:

@@ -1,0 +1,49 @@
+{
+ "name": "cadou",
+ "label": "Cadou: serif moale și prietenos (Fraunces SOFT) + scris de mână, cald, de sărbători fără clișee",
+ "about": "Pentru oferte, giveaway-uri, mesaje de sărbători care nu vor să arate a felicitare de Crăciun. Titluri în Fraunces cu axa SOFT la maxim (literele rotunjite, prietenoase), accentul scris de mână (Caveat) ca pe o etichetă de cadou. Fond roșu de merișoare, text crem, accent galben cald; fără brazi, fulgi sau steluțe.",
+ "font_display": "Fraunces",
+ "weight_display": 800,
+ "stretch_display": 100,
+ "font_body": "Fraunces",
+ "weight_body": 700,
+ "stretch_body": 100,
+ "font_accent": "Caveat",
+ "text_case": "none",
+ "tracking": -0.01,
+ "line_height": 1.0,
+ "colors": {
+  "ink": "#FFF4E3",
+  "muted": "rgba(255,244,227,.82)",
+  "accent": "#FFC83D",
+  "panel": "rgba(0,0,0,0)",
+  "bg": "#A3202E",
+  "bg2": "#7E1622",
+  "line": "rgba(255,255,255,.18)"
+ },
+ "ease_in": "0.16,1,0.3,1",
+ "ease_out": "0.7,0,0.84,0",
+ "ease_pop": "0.34,1.3,0.64,1",
+ "dur_in": 0.8,
+ "dur_out": 0.45,
+ "stagger": 0.05,
+ "blur_in": 1.6,
+ "radius": 0,
+ "shadow": 0,
+ "grain": 0,
+ "mark": "line",
+ "panels": false,
+ "density": {
+  "intro_per_min": 8,
+  "body_per_min": 4
+ },
+ "sfx": {
+  "in": "whoosh",
+  "pop": "click",
+  "chapter": "reverse"
+ },
+ "captions": "line",
+ "fvs": "\"SOFT\" 100, \"WONK\" 1, \"opsz\" 72",
+ "caption_ink": "#FFC83D",
+ "caption_say": "#FFFFFF"
+}

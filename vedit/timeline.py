@@ -336,7 +336,9 @@ class Graphic(BaseModel):
 
 
 SFX_KINDS = ("whoosh", "pop", "click", "impact", "riser", "ding", "swipe", "bass_drop", "bleep",
-             "buildup", "reverse", "camera", "glitch", "error")  # ultimele: din biblioteca reală (vedit-sfx)
+             "buildup", "reverse", "camera", "glitch", "error",  # de aici: doar din biblioteca reală (vedit-sfx)
+             "transition", "braam", "thud", "punch", "tape_stop", "scratch", "typing", "cash", "paper", "tick",
+             "heartbeat", "applause", "laugh", "cartoon", "shimmer", "crowd", "drone", "room_tone", "ambience")
 
 
 class Chapter(BaseModel):
@@ -351,6 +353,7 @@ class Sfx(BaseModel):
     at: float
     volume_db: float = -8.0
     dur: float | None = None               # tăiat la atâtea secunde (ex. bleep-ul cât cuvântul cenzurat)
+    variant: str | None = None             # un sunet anume din bibliotecă (calea din index, din sfx_search)
 
 
 class BeatFx(BaseModel):
@@ -435,6 +438,23 @@ class BRoll(BaseModel):
         return self.start + self.duration
 
 
+class Overlay(BaseModel):
+    """Overlay de editor peste montaj (vedit/overlaylib.py): footage real pus cu un mod de amestec, sub grafice și
+    subtitrări. Timpi de montaj, ca B-roll-ul."""
+    id: str
+    kind: str                          # light_leak, film_burn, grain, dust, film_frame, vhs, bokeh, flare
+    start: float
+    duration: float
+    variant: str | None = None         # calea din indexul bibliotecii; altfel aleasă după moment
+    blend: str | None = None           # screen / multiply / grainmerge / softlight...; implicit al fișierului
+    opacity: float = 0.8
+    speed: float = 1.0                 # <1 = mai lent (o pată de lumină care curge încet)
+
+    @property
+    def end(self) -> float:
+        return self.start + self.duration
+
+
 class Grade(BaseModel):
     """Color grading pentru o sursă: potrivire cu o referință și/sau reglaje, copte într-un LUT .cube."""
     lut: str                      # cale absolută către .cube
@@ -477,6 +497,7 @@ class Timeline(BaseModel):
     fill: Literal["crop", "pad", "blur"] = "crop"  # blur = clipul întreg peste o copie mărită și încețoșată
     clips: list[Clip] = []
     captions: list[Caption] = []
+    caption_holes: list[tuple[float, float]] = []  # intervale fără subtitrări (captions_suspend); rămân la refacere
     caption_style: str = "bold_center"
     caption_font: str | None = None  # fontul brandului; implicit cel al stilului (vedit/fonts)
     caption_speaker_colors: bool = False  # culoare diferită per vorbitor (podcast / interviu)
@@ -493,6 +514,7 @@ class Timeline(BaseModel):
     loudness_lufs: float = -14.0  # -14 pt TikTok/YT/IG
     grades: dict[str, Grade] = {}  # asset -> grading
     broll: list[BRoll] = []        # pista V2
+    overlays: list[Overlay] = []   # overlay-uri de editor (light leak, film burn, grain...), peste V1 + V2
     audio_fx: dict[str, dict] = {}  # asset -> {"preset", "noise_db"} curățare audio (vezi vedit.audiofx)
     brand: Brand = Field(default_factory=Brand)
     graphics: list[Graphic] = []   # motion graphics (vedit/graphics.py)
@@ -557,7 +579,7 @@ class Timeline(BaseModel):
         head = (f"{self.width}x{self.height}@{self.fps:g} fill={self.fill} dur={self.duration:.2f}s "
                 f"clips={len(self.clips)} captions={len(self.captions)} style={self.caption_style}"
                 f" texts={len(self.texts)} music={self.music.asset if self.music else '-'}"
-                f" grading={','.join(self.grades) or '-'} broll={len(self.broll)} gfx={len(self.graphics)} motion={len(self.motion)}"
+                f" grading={','.join(self.grades) or '-'} broll={len(self.broll)} overlays={len(self.overlays)} gfx={len(self.graphics)} motion={len(self.motion)}"
                 f" sfx={len(self.sfx)}")
         rows = []
         for c, s in zip(self.clips, self.starts()):
@@ -775,6 +797,9 @@ def ripple(old: Timeline, new: Timeline) -> None:
             if r:
                 out.append(c.model_copy(update={"start": round(r[0][1], 3), "end": round(r[1][1], 3)}))
         new.captions = out
+    if new.caption_holes == old.caption_holes:
+        new.caption_holes = [(round(r[0][1], 3), round(r[1][1], 3))
+                             for a, b in old.caption_holes if (r := span(a, b))]
     if new.texts == old.texts:
         new.texts = [x.model_copy(update={"start": round(r[0][1], 3), "end": round(r[1][1], 3)})
                      for x in old.texts if (r := span(x.start, x.end))]
@@ -792,6 +817,9 @@ def ripple(old: Timeline, new: Timeline) -> None:
                 out.append(b.model_copy(update={"start": round(r[0][1], 3), "duration": round(r[1][1] - r[0][1], 3),
                                                 "src_in": round(b.src_in + r[0][0] - b.start, 3)}))
         new.broll = out
+    if new.overlays == old.overlays:
+        new.overlays = [o.model_copy(update={"start": round(r[0][1], 3), "duration": round(r[1][1] - r[0][1], 3)})
+                        for o in old.overlays if (r := span(o.start, o.end, 0.2))]
     if new.sfx == old.sfx:
         new.sfx = [x.model_copy(update={"at": round(m, 3)}) for x in old.sfx
                    if (m := _map(old, new, x.at)) is not None]

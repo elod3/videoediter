@@ -89,6 +89,10 @@ față într-o lume albastră merge spre o țintă, urcă, lucrează. Le avem ca
 | `ill_steps` | sare din treaptă în treaptă (`steps`: $1K → $10K → $100K → $1M), ultima în accent | orice scară de progres, „întâi…, apoi…” |
 | `ill_desk` | lucrează la laptop, apar notificări (`items`: „+$1.200”, „Client nou”) | „lucrez de acasă”, „banii intră”, „primii clienți” |
 
+**Aspectul: `look`** = `flat` (implicit, 2D: profil, umbră în două tonuri, decor din forme plate pe planuri cu
+parallax) sau `3d` (lume 3D cu ceață și umbre, ca la editorii lui Iman). 2D-ul e plat, dar ancorat în realitate:
+proporții și mișcare de om real, nu „Corporate Memphis” (oameni mov cu membre uriașe, stilul uzat al startup-urilor).
+
 Reguli (staging, din *The Illusion of Life* și din ghidurile de explainer):
 - **o singură acțiune pe scenă**, terminată înainte de următoarea; fundalul nu are detalii care fură privirea;
 - **3-7 s**: destul cât acțiunea să se termine, nu mai mult; maxim 2-3 scene ilustrate într-un reel de 30-40 s;

@@ -50,6 +50,13 @@ BLOCK_HELP: dict[str, dict] = {
         "params": {"number": "str", "title": "str*", "sub": "str"},
         "dur": (2, 4), "full": True,
     },
+    "word_card": {
+        "help": "cartonaș pe TOT ecranul pe cuvântul-cheie (reels virale): intră și iese cu tăietură seacă, cuvântul uriaș "
+                "lovește cu pop, rând mic deasupra (top) și scris de mână dedesubt (bottom); tone bg (fondul stilului) | "
+                "accent | light; enter hyper = literele lovesc pe rând din blur. 0,5-2 s, pe 3-6 cuvinte-cheie pe reel, nu pe fiecare frază",
+        "params": {"word": "str*", "top": "str", "bottom": "str", "tone": "bg|accent|light", "enter": "pop|hyper"},
+        "dur": (0.5, 2), "full": True,
+    },
     "bars": {
         "help": "grafic cu bare care cresc (2-6 valori), cu etichete și valoarea pe fiecare bară",
         "params": {"title": "str", "labels": "list*", "values": "list*", "suffix": "str", "highlight": "num", "full": "bool"},
@@ -110,21 +117,22 @@ BLOCK_HELP: dict[str, dict] = {
         "help": "SCENĂ ILUSTRATĂ 3D (lume monocromă, om fără față, ca la editorii lui Iman): omul merge pe drum spre "
                 "țintă (ușa în accent, cu eticheta goal), camera îl urmărește; la final dansează (celebrate), privește "
                 "(look) sau sare (jump). Pe „drumul spre…”, „pas cu pas”, „de la X la Y”, „obiectivul meu”",
-        "params": {"goal": "str", "from": "str", "title": "str", "end": "celebrate|look|jump", "hue": "str"},
+        "params": {"goal": "str", "from": "str", "title": "str", "end": "celebrate|look|jump", "hue": "str",
+                   "look": "flat|3d"},
         "dur": (3, 9), "full": True,
     },
     "ill_steps": {
         "help": "SCENĂ ILUSTRATĂ 3D: urcarea. Platforme care cresc ca un grafic (steps = etichetele lor, 2-5: "
                 "„$1K”, „$10K”, „$100K”, „$1M”), ultima în accent; omul sare din una în alta, camera urcă cu el. "
                 "times = secundele din bloc când aterizează pe fiecare treaptă după prima (pe cuvântul rostit)",
-        "params": {"steps": "list*", "times": "list", "title": "str", "end": "celebrate|look", "hue": "str"},
+        "params": {"steps": "list*", "times": "list", "title": "str", "end": "celebrate|look", "hue": "str", "look": "flat|3d"},
         "dur": (3, 10), "full": True,
     },
     "ill_desk": {
         "help": "SCENĂ ILUSTRATĂ 3D: omul lucrează la birou (laptopul în accent), deasupra apar pe rând notificări "
                 "(items, 1-4: „+$1.200”, „Client nou”, „Comandă #48”); camera se apropie. Pe „lucrez de acasă”, "
                 "„banii intră”, „primii clienți”, „un sistem care merge singur”. times = când apare fiecare",
-        "params": {"items": "list*", "times": "list", "title": "str", "pose": "idle|talk", "hue": "str"},
+        "params": {"items": "list*", "times": "list", "title": "str", "pose": "idle|talk", "hue": "str", "look": "flat|3d"},
         "dur": (2.5, 9), "full": True,
     },
     "stack_title": {
@@ -224,6 +232,10 @@ from . import effectcraft as _ec  # noqa: E402  (blocurile ae_*: rețetele din m
 
 BLOCK_HELP.update(_ec.recipes())
 
+from . import blender as _bl  # noqa: E402  (blocurile bl_*: rețetele din motion/bl și scenele, randate de Blender)
+
+BLOCK_HELP.update(_bl.recipes())
+
 # Blocurile cu text care, fără `position` dată, se mută singure de pe față (runtime: dodgeFace). Restul fie ocolesc
 # fața prin construcție (bubble, orbit_words, review...), fie stau intenționat peste/în spatele ei.
 DODGE = {"headline", "stat", "kinetic", "quote", "line_chart", "bars", "list", "compare", "steps", "day_counter",
@@ -256,6 +268,8 @@ def hits(block: str, params: dict, start: float, dur: float) -> list[tuple[str, 
     P = params
     out: list[tuple[str, float, float]] = []
     spec = BLOCK_HELP.get(block, {})
+    if spec.get("engine") == "blender":
+        return [(k, start + t, db) for k, t, db in spec.get("hits", []) if t < dur]
     if spec.get("engine") == "effectcraft":  # rețetele își declară loviturile în antet (@hits)
         if spec.get("hits") == "stops":   # ae_canvas: whoosh cu vârful pe drumul camerei, pop discret pe stație
             n = len(P.get("stops") or [])
@@ -326,6 +340,8 @@ def hits(block: str, params: dict, start: float, dur: float) -> list[tuple[str, 
         out += [("pop", start + t, -3) for t in times[:len(items)]]
     elif block == "chapter":
         out += [("riser", start - 1.0, -4), ("impact", start, 0)]
+    elif block == "word_card":
+        out.append(("impact", start, -2))
     elif block in ("lower_third", "notification", "cta", "pin"):
         out.append(({"lower_third": "swipe", "notification": "ding", "cta": "click", "pin": "pop"}[block], start + 0.1, -2))
     elif block == "extrude":
@@ -388,8 +404,11 @@ def validate(block: str, params: dict, duration: float, images: dict[str, str]) 
                 raise ValueError(f"{block}: lipsește {k}")
             continue
         if kind == "code":
+            lang = "Python bpy" if block.startswith("bl_") else "JSX"
             if not isinstance(v, str) or len(v) > 40000:
-                raise ValueError(f"{block}.{k}: cod JSX (text, maxim 40000 de caractere)")
+                raise ValueError(f"{block}.{k}: cod {lang} (text, maxim 40000 de caractere)")
+            if block == "bl_script":
+                _bl.check_script_allowed()
             continue
         if kind == "dict":
             if not isinstance(v, dict) or len(json.dumps(v)) > 8000:

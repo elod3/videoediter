@@ -29,6 +29,7 @@ Tipul conturilor stă în sistemul clientului: `client_system(save, fields='{"ac
 | sursa | licența | pe business | cum |
 |---|---|---|---|
 | catalogul Kevin MacLeod (incompetech) | CC BY 4.0, uz comercial permis **cu credit** | da | `music_find` / `music_use`; creditul intră singur în descrierea postării |
+| căutare după cum sună în catalog | ca piesa găsită | ca piesa găsită | `audio_search(query="warm acoustic guitar, hopeful", scope="music")`, apoi `music_use("music:incompetech/Piesa.mp3", src_in=<momentul>)`; query în engleză |
 | biblioteca proprie (Artlist, Epidemic, cumpărate) | licența cumpărată | da, dacă abonamentul acoperă clientul | `vedit-music import <folder> --license "Artlist, abonament Előd, uz comercial"` |
 | piesa trimisă de client („de pe Spotify”) | necunoscută | **nu** | refuzi politicos și propui alternativa (mai jos) |
 | piesa în trend din aplicație | acord personal al platformei | doar dacă e în biblioteca comercială | **nu o punem în fișier**: clientul o adaugă din aplicație la postare, iar noi livrăm o versiune fără muzică |
@@ -55,4 +56,4 @@ Licența fiecărei piese stă în proiect (`meta`). O pune `music_use` sau `vedi
 
 Ce nu e sfat juridic: pentru o campanie plătită mare, clientul verifică licența cu un avocat.
 
-Sursele: `references/surse.md`.
+Sursele: `references/surse.md`; comparația surselor de muzică: `references/biblioteca.md`.

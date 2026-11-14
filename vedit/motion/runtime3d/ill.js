@@ -145,14 +145,18 @@
         frame: function (t) {
           w.people.forEach(function (p) { p.at(t); });
           w.tickers.forEach(function (f) { f(t); });
+          (w.before || []).forEach(function (f) { f(t); });   // după om și cameră, înainte de desen (parallax)
           var c = w.cam;
-          camera.position.set(c.x, c.y, c.z);
-          camera.lookAt(c.tx, c.ty, c.tz);
-          camera.updateMatrixWorld();
-          renderer.render(scene, camera);
+          var cm = w.camera;
+          cm.position.set(c.x, c.y, c.z);
+          cm.lookAt(c.tx, c.ty, c.tz);
+          cm.updateMatrixWorld();
+          renderer.render(scene, cm);
           w.labels.forEach(function (l) {
-            var v = l.p.clone().project(camera);
-            l.el.style.left = ((v.x + 1) / 2 * V.W) + "px";
+            var v = l.p.clone().project(w.camera);
+            // eticheta nu iese din cadru: când obiectul e pe margine, textul se oprește la marginea sigură
+            var half = (l.el.offsetWidth || 0) / 2, m = V.W * 0.05;
+            l.el.style.left = Math.min(Math.max((v.x + 1) / 2 * V.W, m + half), V.W - m - half) + "px";
             l.el.style.top = ((1 - v.y) / 2 * V.H) + "px";
           });
         }
@@ -161,6 +165,81 @@
       window.ILL_last = w;   // pentru depanare
       return w;
     }
+  };
+  /* ILL.flat(V, opts): aceeași lume, desenată PLAT (2D): cameră ortografică din profil, fără perspectivă, umbrire
+     „cel” în două tonuri (partea luminată / partea din umbră, fără degradeuri), fără ceață, fundal din forme plate.
+     Mișcarea omului rămâne cea reală (aceleași animații). Stil: plat, dar ancorat în realitate (proporții de om,
+     nu Corporate Memphis); o nuanță + obiectul cald. */
+  ILL.flat = function (V, opts) {
+    opts = opts || {};
+    var w = ILL.world(V, opts);
+    var C = w.colors;
+    var r = w.renderer, sc = w.scene;
+    r.toneMapping = THREE.NoToneMapping;
+    r.shadowMap.enabled = false;
+    sc.fog = null;
+    // lumina: o direcție din stânga-sus + ambient; MeshToon cu 2 trepte = partea luminată și umbra, tăiate curat
+    sc.children.slice().forEach(function (o) { if (o.isLight) sc.remove(o); });
+    sc.add(new THREE.AmbientLight(0xffffff, 0.42));
+    var sun = new THREE.DirectionalLight(0xffffff, 0.62); sun.position.set(-3, 5, 6); sc.add(sun);
+    var steps = new Uint8Array([120, 255]);   // umbra la ~jumătate: cele două tonuri se văd (nu alb pur)
+    var grad = new THREE.DataTexture(steps, 2, 1, THREE.RedFormat);
+    grad.minFilter = grad.magFilter = THREE.NearestFilter; grad.needsUpdate = true;
+    w.toon = function (c) { return new THREE.MeshToonMaterial({ color: c, gradientMap: grad }); };
+    w.mat = function (c) { return w.toon(c); };
+    // podeaua: banda plată de jos (nu un plan în perspectivă)
+    sc.children.forEach(function (o) { if (o.isMesh && o.geometry && o.geometry.type === "PlaneGeometry") o.visible = false; });
+    // camera ortografică: „înălțimea” cadrului în metri (span); urmărită prin w.cam.x / y ca la 3D
+    var span = opts.span || (V.vertical ? 6.2 : 4.2);
+    var cam = new THREE.OrthographicCamera(-span * V.W / V.H / 2, span * V.W / V.H / 2, span / 2, -span / 2, 0.1, 100);
+    w.camera = cam;
+    w.cam = { x: 0, y: span * 0.32, z: 20, tx: 0, ty: span * 0.32, tz: 0 };
+    w.span = span;
+    // omul: culoarea luminoasă în două tonuri
+    var person = w.person;
+    w.person = function (gltf, o2) {
+      var p = person(gltf, o2);
+      p.root.traverse(function (m) { if (m.isMesh) { m.material = w.toon(o2 && o2.color ? new THREE.Color(o2.color) : C.light); m.castShadow = false; } });
+      return p;
+    };
+    w.hot = function (m) { m.material = new THREE.MeshBasicMaterial({ color: C.accent }); return m; };
+    w.box = function (wd, ht, dp, color, x, y, z) {
+      var m = new THREE.Mesh(new THREE.BoxGeometry(wd, ht, dp), w.toon(color));
+      m.position.set(x || 0, (y || 0) + ht / 2, z || 0); sc.add(m); return m;
+    };
+    /* un plan plat de decor (parallax): dreptunghiuri cu colțuri rotunjite, în nuanța lumii, la adâncimea z
+       (cu cât mai departe, cu atât mai închis și mai lent: factor = cât urmărește camera) */
+    w.layers = [];
+    w.backdrop = function (seed, z, tone, factor, count, hMin, hMax, gapX) {
+      var g = new THREE.Group(); g.position.z = z;
+      var rr = (function (s) { return function () { s = (s * 1103515245 + 12345) >>> 0; return s / 4294967296; }; })(seed || 3);
+      var x = -30;
+      for (var i = 0; i < (count || 40); i++) {
+        var wd = 0.8 + rr() * 1.8, ht = (hMin || 1) + rr() * ((hMax || 4) - (hMin || 1));
+        var shape = new THREE.Shape(), rad = Math.min(0.18, wd * 0.2);
+        shape.moveTo(0, 0); shape.lineTo(0, ht - rad); shape.quadraticCurveTo(0, ht, rad, ht);
+        shape.lineTo(wd - rad, ht); shape.quadraticCurveTo(wd, ht, wd, ht - rad); shape.lineTo(wd, 0);
+        var m = new THREE.Mesh(new THREE.ShapeGeometry(shape), new THREE.MeshBasicMaterial({ color: tone }));
+        m.position.set(x, 0, 0); g.add(m);
+        x += wd + (gapX || 0.15) + rr() * 0.4;
+      }
+      sc.add(g);
+      w.layers.push({ g: g, f: factor || 0.5 });
+      return g;
+    };
+    /* primul plan: forme joase, întunecate, care trec PRIN FAȚA scenei mai repede decât camera (adâncime) */
+    w.foreground = function (seed, tone, factor) {
+      var g = w.backdrop(seed, 3, tone || C.tone(0.08, 0.6), factor == null ? -0.6 : factor, 30, 0.2, 0.7, 1.6);
+      return g;
+    };
+    w.ground = function (y, tone) {
+      var m = new THREE.Mesh(new THREE.PlaneGeometry(400, 40), new THREE.MeshBasicMaterial({ color: tone || C.floor }));
+      m.position.set(0, (y || 0) - 20, 1); sc.add(m); return m;
+    };
+    // planurile îndepărtate merg mai încet; calculate DUPĂ ce omul și camera sunt la t (altfel ar folosi camera
+    // cadrului anterior și imaginea ar depinde de ordinea cadrelor)
+    w.before = [function () { w.layers.forEach(function (l) { l.g.position.x = w.cam.x * (1 - l.f); }); }];
+    return w;
   };
   window.ILL = ILL;
 })();
