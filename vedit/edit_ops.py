@@ -1066,6 +1066,34 @@ class EditOps:
         clients.perf_add(cid, row)
         return f"înregistrat pe {cid}/{platform}: " + " · ".join(f"{k} {v:g}" for k, v in row["rates"].items())
 
+    def retention_map(self, curve: str, platform: str = "", save: bool = True) -> str:
+        """Graficul de retenție al postării pus peste montaj (skill retention): căderile și vârfurile, cu ce era pe
+        ecran și ce se spunea. curve = „secunda:procent, ...” citit din Studio / Insights."""
+        from . import retention
+
+        tl = self.tl
+        r = retention.read(retention.parse(curve), tl.duration)
+        words = self._spoken_words()
+        starts = tl.starts()
+
+        def context(a: float, b: float) -> str:
+            lo = max(a - 1.0, 0.0)                         # oamenii pleacă la ~1 s după ce i-a pierdut ceva
+            said = " ".join(w.strip() for t, w in words if lo <= t <= b)[:90]
+            on = [f"{m.block}" for m in tl.motion if m.start <= b and m.end >= lo] + \
+                 [g.kind for g in tl.graphics if g.start <= b and g.end >= lo] + \
+                 ["B-roll" for x in tl.broll if x.start <= b and x.end >= lo][:1]
+            cuts = sum(1 for t in starts[1:] if lo <= t <= b)
+            parts = [f"se spune: „{said}”" if said else "fără vorbire",
+                     "pe ecran: " + (", ".join(dict.fromkeys(on)) if on else "doar cadrul"),
+                     f"{cuts} tăieturi" if cuts else "nicio tăietură"]
+            return "; ".join(parts)
+
+        text = retention.report(r, context)
+        if save:    # rămâne în proiect, lângă montaj: următoarea rundă pe același clip îl are în față
+            (self.dir / "retention.json").write_text(json.dumps(
+                {"date": time_now(), "platform": platform, "curve": curve, "read": r}, ensure_ascii=False, indent=1))
+        return text
+
     def perf_report(self) -> str:
         from . import clients
 
@@ -1237,7 +1265,7 @@ class EditOps:
         sub.chapters = []
         return sub
 
-    def frame_at(self, t: float, name: str = "frame") -> str:
+    def frame_at(self, t: float, name: str = "frame", bare: bool = False) -> str:
         """Cadrul EXACT al montajului la timpul t (montaj), randat prin același render ca videoul final: fundal nou,
         persoana mutată, blocuri (și în spatele persoanei), grafice, subtitrări, pulsuri. Ca să fie rapid se randează
         doar clipul care conține t, cu tot ce cade peste el mutat în timp. PNG în renders/<name>.png."""
@@ -1255,6 +1283,10 @@ class EditOps:
                 break
         a = s
         sub = self.clip_alone(c, s)
+        if bare:  # doar imaginea: fără text, grafice, blocuri, subtitrări, logo (frame_check le scade din cadrul plin)
+            sub.motion, sub.graphics, sub.captions, sub.texts = [], [], [], []
+            sub.brand = sub.brand.model_copy(update={"logo": None})
+            sub.visualizer = None
         with tempfile.TemporaryDirectory(prefix="vedit_frame_") as d:
             mp4 = os.path.join(d, "f.mp4")
             render_tl(sub, self.s.assets, mp4, preview=True)
@@ -1333,6 +1365,30 @@ class EditOps:
             mask = None
         r = colorcheck.read(bgr, mask, get_detector()(bgr))
         return colorcheck.report(r, where)
+
+    def frame_check(self, at: float = -1, platform: str = "organic") -> str:
+        """Citește un cadru ca un operator și ca un tipograf (skill-urile composition și typography): linia ochilor,
+        aerul de deasupra capului, mărimea feței, spațiul de privire, textul prea mic, contrastul textului, textul sub
+        interfața aplicației sau peste față. at = secunda de montaj (-1 = primul cadru cu text sau mijlocul)."""
+        import cv2
+
+        from . import framecheck
+        from .faces import get_detector
+
+        if platform not in framecheck.UI:
+            raise ValueError(f"platform: {', '.join(framecheck.UI)}")
+        tl = self.tl
+        if at < 0:
+            marks = sorted([m.start + 0.6 * (m.end - m.start) for m in tl.motion] +
+                           [g.start + 0.6 * (g.end - g.start) for g in tl.graphics] +
+                           [x.start + 0.5 * (x.end - x.start) for x in tl.texts])
+            at = marks[0] if marks else tl.duration / 2
+        full = cv2.imread(self.frame_at(at, "framecheck"))
+        clean = cv2.imread(self.frame_at(at, "framecheck_bare", bare=True))
+        if full is None or clean is None:
+            raise RuntimeError(f"cadrul de la {at:.2f}s nu s-a putut citi")
+        r = framecheck.read(full, clean, get_detector()(clean), platform)
+        return framecheck.report(r, f"cadrul de la {at:.2f}s")
 
     def _spoken_words(self) -> list[tuple[float, str]]:
         """(timp de montaj, cuvânt) pentru cuvintele care se aud, din transcrierile deja făcute (nu transcrie)."""
@@ -1422,6 +1478,29 @@ class EditOps:
         if not words:
             stats["atenție"] = "fără transcriere: mascarea pe cuvinte nu s-a verificat"
         return mixcheck.report(issues, stats)
+
+    def cut_check(self) -> str:
+        """Verifică tăieturile (skill edit-theory): tăietura în cuvânt, silaba ciupită, finalul tăiat, aerul mort,
+        cuvintele lipite, cadrele-flash, tăietura dublă cu B-roll-ul, săritura pe jumătate, ritmul de metronom."""
+        from . import cutcheck
+
+        tl = self.tl
+        trs = {}
+        for c in tl.clips:
+            if c.asset not in trs and (self.dir / "cache" / f"{c.asset}.transcript.json").exists():
+                trs[c.asset] = self.transcript(c.asset)
+        beat = bool(tl.beat_fx) or (tl.music is not None and not trs)
+        envs = {}
+        for a in ([] if beat else trs):
+            f = self.dir / "cache" / f"{a}.cutenv.npy"
+            if not f.exists() and self.s.assets[a].has_audio:
+                np.save(f, cutcheck.envelope(self.s.assets[a].path))
+            if f.exists():
+                envs[a] = np.load(f)
+        issues, stats = cutcheck.check(tl, trs, beat=beat, envs=envs)
+        if beat:
+            stats["mod"] = "pe muzică"
+        return cutcheck.report(issues, stats)
 
     def sfx_add(self, kind: str, at: float, volume_db: float = -8.0, variant: str = "", dur: float = 0.0) -> str:
         from .sfx import BEDS

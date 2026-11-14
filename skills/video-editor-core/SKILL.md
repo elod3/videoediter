@@ -24,9 +24,11 @@ randarea e deterministă. Starea stă pe server, în proiect — nu o ține în 
    urmează skill-ul `reference-style`: măsurătorile referinței au prioritate față de valorile implicite.
 4. **Editează** — în ordinea asta:
    1. `stabilize` (doar pe clipuri filmate din mână care tremură) și, cu mai multe camere, `multicam_sync` (skill `multicam`)
-   2. tăieturi (`cut_silences` → `clean_speech` → `cut_words` / `keep_words`) → ordine (`clip_move`)
+   2. tăieturi (`cut_silences` → `clean_speech` → `cut_words` / `keep_words`) → ordine (`clip_move`; skill
+      `retention` pentru ordinea fragmentelor) → `cut_check` (skill `edit-theory`): repară tot ce e P1
    3. viteză (`speed_set` / `speed_ramp` / `freeze_frame`) — schimbă durata, deci înainte de tot ce ține de timp
    4. `timeline_format` → camere (`multicam_auto` / `split_screen`) → `auto_reframe` → `auto_pacing` (social, un singur unghi)
+      → `frame_check` pe un cadru din fiecare unghi (skill `composition`)
    5. `color_auto` → `color_match` / `color_grade` (skill `color-theory`; `color_check` pe un cadru cu fața) → `clip_fx` (rar)
       → `transition_set` / `zoom_animate`
    6. B-roll pe V2 (skill `broll-and-beats`) → `captions_add` (DOAR după ce tăieturile și vitezele sunt finale) → `text_add`
@@ -35,11 +37,14 @@ randarea e deterministă. Starea stă pe server, în proiect — nu o ține în 
       `graphic_add` (skill `motion-graphics`) → `music_set` → `sfx_auto` / `sfx_add` → `mix_check` (skill
       `sound-theory`) → brand (`brand_*`)
    8. protecție și limbă (skill `localize-and-protect`): `blur_faces` / `blur_region`, `censor_words`, apoi `dub` ULTIMUL
-5. **Preview** — `render(preview=true)` → `qa_check(path=<calea preview>)`. Dacă ai făcut reframe sau text,
+5. **Preview** — `cut_check` din nou (B-roll-ul poate face tăieturi duble) și `frame_check` pe hook, pe un cadru
+   cu grafică și pe unul cu subtitrări (skill `typography`) → `render(preview=true)` → `qa_check(path=<calea preview>)`. Dacă ai făcut reframe sau text,
    uită-te o dată la `frames_look(asset="render:preview")`.
 6. **Final** — `render(preview=false)` → `qa_check()` (sau `export_preset(platform)` când se livrează pe o platformă
    anume; vezi skill-ul `qa-and-delivery`). Dacă `ok=false`, repari și re-randezi (max 3 bucle).
 7. **Raport** — calea fișierului, durata, ce ai făcut în 3-5 bullet-uri.
+8. **După postare** (48-72 h) — `perf_record` și, dacă există graficul de retenție, `retention_map` (skill
+   `retention`): ce a făcut oamenii să plece sau să revadă intră în planul clipului următor.
 
 ## Reguli de precizie
 

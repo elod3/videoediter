@@ -733,6 +733,8 @@ GUIDES = {  # motion_guide: skill-urile de motion, pentru orice agent (și cei f
     "music": "music-rights/SKILL.md", "perf": "performance-loop/SKILL.md", "original": "originality/SKILL.md",
     "blender": "motion-blender/SKILL.md", "bpy": "motion-blender/references/cookbook.md",
     "vfx": "motion-blender/references/vfx.md",
+    "edit": "edit-theory/SKILL.md", "type": "typography/SKILL.md", "framing": "composition/SKILL.md",
+    "retention": "retention/SKILL.md",
 }
 
 
@@ -745,7 +747,10 @@ def motion_guide(topic: str = "index", query: str = "") -> str:
     grading, pielea), sound (teoria sunetului: straturi, mascare, sincronizare, telefon), listen (cum citești
     audio_listen / audio_search: bătăi, structură, drop, vârful unui efect), thumbs (contrastul în
     thumbnailuri, măsurat), blender (3D și VFX cu tot Blenderul: blender_scene, bl_*), bpy (cookbook bpy verificat),
-    vfx (obiecte 3D în filmare: umbre, lumină potrivită, tracking). topic="index" le listează."""
+    vfx (obiecte 3D în filmare: umbre, lumină potrivită, tracking), edit (teoria montajului: unde tai, sunetul la
+    tăietură, punch-in, lungimea cadrelor), type (tipografie: mărimea pe telefon, ierarhie, fonturi, zone sigure),
+    framing (încadrare: linia ochilor, aerul de deasupra capului, mărimea feței), retention (hook, mijloc, final,
+    citirea graficului de retenție). topic="index" le listează."""
     import os
     from pathlib import Path
 
@@ -1537,6 +1542,25 @@ def mix_check(project: str) -> str:
 
 
 @tool
+def frame_check(project: str, at: float = -1, platform: str = "organic") -> str:
+    """Citește un cadru al montajului ca un operator și ca un tipograf (skill-urile composition și typography):
+    linia ochilor, aerul de deasupra capului, mărimea feței, spațiul de privire, rânduri de text prea mici pentru
+    telefon, contrastul textului cu ce e sub el, text sub interfața aplicației sau peste față. at = secunda de montaj
+    (-1 = primul moment cu grafică). platform: organic / ads (marginile mai mari cerute la reclame). Rulează-l pe
+    hook, pe un cadru cu grafică și pe unul cu subtitrări."""
+    return Project(project).frame_check(at, platform)
+
+
+@tool
+def cut_check(project: str) -> str:
+    """Verifică tăieturile (skill edit-theory), pe timeline, fără randare: clip care începe / se termină în mijlocul
+    unui cuvânt, silabă ciupită, final tăiat pe ultimul cuvânt, liniște la marginea clipului, cuvinte lipite peste
+    tăietură, cadre de câteva cadre, B-roll care cade la câteva cadre de o tăietură, același cadru mărit cu sub 15%,
+    cadre de aceeași lungime la rând. Rulează după tăieturi și din nou înainte de render."""
+    return guard.untrusted(Project(project).cut_check(), "raportul de tăieturi (conține cuvinte din transcript)")
+
+
+@tool
 def reel_plan(project: str, max_hits: int = 6) -> str:
     """Scheletul unui reel din transcript: cele mai puternice 3-6 cuvinte-lovitură (cifre, cuvinte cu sens, pauza de
     după, hook-ul), la ~2 s una de alta, fiecare cu blocul propus (stack_title în spate, orbit_words, day_counter),
@@ -1611,6 +1635,16 @@ def perf_record(project: str, platform: str, metrics: str, url: str = "", date: 
     if not isinstance(m, dict):
         raise ValueError("metrics: obiect JSON")
     return Project(project).perf_record(platform, m, url, date)
+
+
+@tool
+def retention_map(project: str, curve: str, platform: str = "") -> str:
+    """Graficul de retenție al postării (YouTube Studio / Instagram Insights) pus peste montaj: câți mai sunt după
+    hook, unde pleacă mai repede decât în restul clipului și unde revăd sau trimit, fiecare cu ce se spunea și ce
+    era pe ecran atunci. curve = puncte „secunda:procent”, ex. "0:100, 1:82, 3:64, 8:51, 15:44, 30:31". Skill
+    retention. Citește-l înainte de următorul clip al aceluiași client."""
+    text = Project(project).retention_map(curve, platform)
+    return guard.untrusted(text, "graficul de retenție pus peste montaj (conține cuvinte din transcript)")
 
 
 @tool

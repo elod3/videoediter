@@ -21,6 +21,14 @@ AGENCY = (
     (r"licen|copyright|drepturi|spotify|piesa|melodi|trend", "music-rights (ce muzică e voie pe cont business)"),
     (r"cifre|views|vizualiz|insights|analytics|statistic|retenți|retenti|a mers|n-a mers|raport", "performance-loop "
      "(perf_record / perf_report)"),
+    (r"tăiet|taiet|taie|montaj|ritm|sacadat|sare\b|jump|punch|pauz|b-?roll|j-cut|l-cut", "edit-theory (unde și de "
+     "ce tai, tăietura ascultată pe sunet, punch-in, lungimea cadrelor; verificare: cut_check)"),
+    (r"font|tipografi|text|titlu|subtitr|majuscul|se cite|zon[ăa] sigur|safe", "typography (mărimea pe telefon, "
+     "ierarhia, perechile de fonturi, zonele sigure; verificare: frame_check)"),
+    (r"încadr|incadr|reframe|crop|cadr|vertical|9:16|headroom|compozi|capul|fața|fata\b", "composition (linia "
+     "ochilor, aerul de deasupra capului, mărimea feței; verificare: frame_check)"),
+    (r"hook|retenți|retenti|pleac|plictis|nu ține|nu tine|viral|poveste|story|început|inceput|final", "retention "
+     "(promisiunea din hook, mijlocul, finalul; graficul de retenție pe montaj: retention_map)"),
     (r"repost|viral al|descărca|descarca|stock|reacți|reacti|compila|original", "originality (ce e transformare "
      "reală)"),
 )
