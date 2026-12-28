@@ -2276,6 +2276,7 @@ class EditOps:
             for c in tl.clips:
                 c.volume_db = original_db
             if tl.captions:
+                tl.captions = []   # build_captions le păstrează pe ale altor asseturi: aici ar rămâne limba veche
                 build_captions(tl, aid, tr, style=tl.caption_style)
         note = f"; grăbite ca să încapă: {', '.join(fast)}" if fast else ""
         if long:
