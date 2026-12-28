@@ -820,6 +820,11 @@ def ripple(old: Timeline, new: Timeline) -> None:
             if r:  # sursa B-roll-ului avansează cu cât s-a tăiat din începutul lui
                 out.append(b.model_copy(update={"start": round(r[0][1], 3), "duration": round(r[1][1] - r[0][1], 3),
                                                 "src_in": round(b.src_in + r[0][0] - b.start, 3)}))
+            elif (x := _scan(old, new, b.start, b.end, True)) and (y := _scan(old, new, b.start, b.end, False)) and y[1] < x[1]:
+                # clipurile de dedesubt și-au schimbat ordinea: B-roll-ul rămâne peste cadrul de la care începea
+                room = new.duration - x[1]
+                if room >= 0.3:
+                    out.append(b.model_copy(update={"start": round(x[1], 3), "duration": round(min(b.duration, room), 3)}))
         new.broll = out
     if new.overlays == old.overlays:
         new.overlays = [o.model_copy(update={"start": round(r[0][1], 3), "duration": round(r[1][1] - r[0][1], 3)})

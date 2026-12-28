@@ -1743,7 +1743,9 @@ class Project(EditOps):
         nodes = compile_graph(g, "p", W, H, fps=tl.fps, view=view, src0=c.src_at(t), rate=c.speed, media=media)
         chain = _lut(tl, aid) + _frame(tl, plain, m, W, H) + _fx(plain, W, H) + nodes
         cmd = [ffmpeg_bin(), "-hide_banner", "-nostdin", *inputs,
-               "-filter_complex", f"[0:v]{chain}[o]", "-map", "[o]", "-frames:v", "1",
+               # JPEG-ul se citește mereu ca BT.601 plin; montajul e BT.709: fără conversie culorile ies false
+               "-filter_complex", f"[0:v]{chain},scale=in_color_matrix=bt709:in_range=tv:out_color_matrix=bt601:"
+                                  "out_range=pc,format=yuvj420p[o]", "-map", "[o]", "-frames:v", "1",
                "-f", "image2pipe", "-c:v", "mjpeg", "-q:v", "3", "-"]
         try:
             proc = subprocess.run(cmd, capture_output=True, timeout=60)

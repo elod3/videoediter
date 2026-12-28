@@ -47,7 +47,8 @@ def test_precrop_keeps_the_exact_window_on_odd_x(vhome, talking_video, monkeypat
     lut = p.tl.grades["a0"].lut
     ref = str(vhome / "ref.mp4")
     run(["-y", "-i", talking_video, "-t", "2", "-vf",
-         f"setpts=PTS-STARTPTS,lut3d=file='{lut}':interp=tetrahedral,crop={cw}:{ch}:301:0,scale=360:640,"
+         f"setpts=PTS-STARTPTS,scale=in_color_matrix=bt709:out_color_matrix=bt709,format=gbrp10le,lut3d=file='{lut}':"
+         f"interp=tetrahedral,scale=out_color_matrix=bt709:out_range=tv,format=yuv444p10le,crop={cw}:{ch}:301:0,scale=360:640,"
          f"setsar=1,fps={p.tl.fps:g},format=yuv420p", "-c:v", "libx264", "-crf", "12", ref])
     for t in (0.5, 1.5):
         # luminanța: culoarea se mărește acum din yuv420p (după crop), deci pe muchiile saturate ale lui testsrc2

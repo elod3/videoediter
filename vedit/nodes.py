@@ -18,6 +18,8 @@ import math
 import re
 from typing import Callable
 
+from . import grade
+
 MAX_NODES = 48
 MAX_KEYS = 64
 
@@ -28,6 +30,7 @@ CATALOG: dict[str, dict] = {
     "in": {"label": "Intrare (clipul)", "cat": "flux", "inputs": [], "params": {}},
     "out": {"label": "Ieșire", "cat": "flux", "inputs": ["in"], "params": {}},
     # ---- culoare ----
+    "grade": {"label": "Corector (pagina Color)", "cat": "culoare", "inputs": ["in"], "params": grade.PARAMS},
     "color": {"label": "Corecție primară", "cat": "culoare", "inputs": ["in"], "params": {
         "exposure": {"min": -3, "max": 3, "def": 0, "label": "expunere (stopuri)", "anim": True},
         "contrast": {"min": 0, "max": 2, "def": 1, "label": "contrast", "anim": True},
@@ -147,6 +150,8 @@ def clean_params(kind: str, params: dict) -> dict:
             if v not in s["enum"]:
                 raise ValueError(f"nodul {kind}: {k} trebuie să fie unul din {', '.join(s['enum'])}")
             out[k] = v
+        elif s.get("curve"):
+            out[k] = grade.clean_curve(v)
         elif s.get("color"):
             if not isinstance(v, str) or not _HEX.fullmatch(v):
                 raise ValueError(f"nodul {kind}: {k} trebuie să fie o culoare #RRGGBB")
@@ -370,6 +375,16 @@ def _node(cx: _Ctx, kind: str, params: dict, anim: dict, ins: dict[str, str], ou
     get = _P(cx, kind, params, anim, out)
     inst = out  # numele instanțelor de filtru țintite de sendcmd (unic în graf)
     simple = None
+    if kind == "grade":
+        stages = params.get("_chain") or grade.fuse([params])
+        if not stages:
+            cx.chains.append(f"[{i}]null[{out}]")
+            return
+        for k, st in enumerate(stages):
+            nxt = out if k == len(stages) - 1 else cx.tmp()
+            cx.chains += grade.ff_stage(st, f"{out}g{k}", i, nxt, W, H)
+            i = nxt
+        return
     if kind == "color":
         parts = []
         if get("exposure") or get.animated("exposure"):
@@ -594,6 +609,18 @@ def compile_graph(graph, prefix: str, W: int, H: int, fps: float = 30.0, view: s
                 uses[feeds[i][port]] += 1
         if types[i] in SOURCES:
             uses[root] += 1
+    # nodurile „grade” legate unul după altul se coc împreună: ultimul duce tot lanțul, celelalte dispar
+    chains: dict[str, list[dict]] = {}
+    for i in list(order):
+        prev = feeds.get(i, {}).get("in")
+        if types[i] != "grade":
+            continue
+        own = [nodes[i].params]
+        if prev in chains and uses[prev] == 1:
+            own = chains.pop(prev) + own
+            feeds[i] = {**feeds[i], "in": feeds[prev]["in"]}
+            order.remove(prev)
+        chains[i] = own
     cx = _Ctx(prefix, W, H, fps, src0, rate, media)
     labels: dict[str, list[str]] = {}
 
@@ -627,7 +654,8 @@ def compile_graph(graph, prefix: str, W: int, H: int, fps: float = 30.0, view: s
             raise ValueError(f"nodul {i} (merge) nu are nicio intrare legată")
         lab = f"{prefix}{i}"
         n = nodes[i]
-        _node(cx, kind, n.params, getattr(n, "anim", {}) or {}, ins, lab, src)
+        params = {"_chain": grade.fuse(chains[i])} if i in chains else n.params
+        _node(cx, kind, params, getattr(n, "anim", {}) or {}, ins, lab, src)
         produce(i, lab)
     if final is None:
         final = take(target)
@@ -636,4 +664,5 @@ def compile_graph(graph, prefix: str, W: int, H: int, fps: float = 30.0, view: s
         for lab in rest:
             cx.chains.append(f"[{lab}]nullsink")
     body = ";".join(cx.chains)
-    return f",null[{head}];{body}{';' if body else ''}[{final}]format=yuv420p"
+    end = grade.TO_YUV if "grade" in types.values() else "format=yuv420p"
+    return f",null[{head}];{body}{';' if body else ''}[{final}]{end}"

@@ -5,12 +5,88 @@
 > **Toate funcțiile:** [docs/FUNCTII.md](docs/FUNCTII.md).
 > **Postare pe conturile clienților:** [docs/PUBLICARE.md](docs/PUBLICARE.md).
 
+## Ai primit vedit? Începe aici (Mac sau Linux)
+
+1. Instalează Claude Code: în Terminal, `curl -fsSL https://claude.ai/install.sh | bash`, apoi `claude`
+   și te loghezi cu contul tău Claude.
+2. Dezarhivează `vedit.zip` unde vrei (de exemplu în `~/vedit`), apoi:
+   ```bash
+   cd ~/vedit
+   claude
+   ```
+3. Scrie-i: **„hai să începem”**. Claude face restul: instalează ce lipsește (Homebrew, Python, ffmpeg,
+   Chromium), îți face un clip de probă, apoi îți pune 30 de întrebări despre cum îți plac clipurile.
+   Din răspunsuri scrie `GUSTUL-MEU.md`, pe care îl citește la fiecare montaj.
+
+De acolo îi dai un clip și ce vrei: „fă un reel din ~/Movies/interviu.mov, fără pauze, subtitrări mari”.
+Dacă vrei să vezi întâi cam ce iese, adaugă „arată-mi storyboardul înainte”: primești o pagină cu
+cadrele montajului, ce se spune și ce text apare, și abia după ce zici „da” se randează.
+Dacă vrei să-și refacă gustul, îi zici „refă onboardingul”.
+
+Lucrezi în DaVinci Resolve? Cere-i „dă-mi montajul pentru DaVinci”: primești un `.fcpxml` pe care îl
+deschizi cu File > Import > Timeline. După ce modifici în DaVinci, File > Export > Timeline (FCPXML 1.9) și
+îi dai lui Claude fișierul: tăieturile tale intră în vedit, subtitrările și efectele rămân.
+
+Efectele sonore sunt slabe deocamdată: nu există încă o bibliotecă bună, iar cele generate nu sună bine.
+Dacă ai sunetele tale, Claude le importă și le folosește; altfel, mai bine fără.
+
+Pe Mac n-a fost testat de noi până acum. Dacă ceva nu merge, Claude îți spune ce și încearcă altă cale.
+
+### Skill-urile (40)
+
+Claude le alege singur după ce ceri. Fiecare e un `skills/<nume>/SKILL.md`.
+
+| Skill | Pentru ce |
+|---|---|
+| `audio-mix` | Mixaj audio |
+| `audiogram` | Podcast audio, voice note, emisiune radio sau înregistrare fără imagine transformată în video pentru… |
+| `beat-montage` | Montaj de produs, mașină, imobil sau eveniment pe muzică, la nivel de „car edit” profesionist |
+| `broll-and-beats` | B-roll peste vorbire (pista V2), montaj pe beat-ul muzicii și aducerea de footage când clientul nu are… |
+| `captions-and-text` | Alege și aplică subtitrări și text pe ecran (stil, timing, titluri, hook text) |
+| `cinematic-story` | Vlog / documentar scurt cinematic cu poveste (hook, setup, problemă, proces, payoff) în stilul Will… |
+| `client-review` | Rundele de revizie cu clientul, ca într-o agenție, nu prin chat la nesfârșit |
+| `client-system` | Sistemul vizual și sonor al fiecărui client al agenției, adică ce repetăm în fiecare clip ca omul să… |
+| `color-theory` | Teoria culorii și a contrastului aplicată în vedit, ca la un colorist și un director de imagine |
+| `composition` | Încadrarea și compoziția cadrului, ca la un operator de imagine, aplicate la reframe și la crop în vedit |
+| `edit-brief` | Transformă cererea vagă a unui client ("fă-l viral", "ceva pentru Instagram", "curăță-l") într-o… |
+| `edit-theory` | Teoria montajului aplicată în vedit, ca la un monteur de film |
+| `faceless-video` | Clipuri fără persoană pe ecran, cu voce generată din text (voice-over AI local) peste poze, clipuri stock… |
+| `localize-and-protect` | Dublaj în altă limbă cu voce AI, cenzură cu bip și ascunderea fețelor / zonelor (blur, pixel) |
+| `motion-blender` | 3D, VFX și motion graphics cu TOT Blenderul în vedit |
+| `motion-godot` | 3D rapid cu Godot: modele .glb, plimbări prin clădiri, confetti |
+| `motion-hyperframes` | compoziții HTML libere și stiluri de ilustrație din cod |
+| `motion-design` | Direcția de motion graphics, cu gust |
+| `motion-effectcraft` | Motion graphics de nivel After Effects în vedit, prin EffectCraft (clona open-source de AE): blocurile… |
+| `motion-graphics` | Motion graphics, efecte sonore, viteză și efecte vizuale |
+| `motion-principles` | Meseria de motion designer, aplicată în vedit (ambele motoare, HTML și EffectCraft): de ce se mișcă ceva,… |
+| `multicam` | Montaj cu mai multe camere care au filmat același moment (podcast cu 2-3 camere, interviu, eveniment,… |
+| `music-rights` | Ce muzică are voie un clip, după contul pe care se postează (business, creator, personal) și după… |
+| `onboarding` | Prima pornire a lui vedit pe un calculator nou (Mac sau Linux) |
+| `originality` | Originalitatea unui clip în ochii platformelor: Instagram scoate din recomandări conturile care postează… |
+| `performance-loop` | Bucla de după postare: citim cifrele fiecărui clip (cât se vede, câți sar în primele secunde, câte… |
+| `postare` | Pregătirea și publicarea unui clip pe conturile clientului (YouTube, Instagram, Facebook, TikTok) |
+| `qa-and-delivery` | Verificarea finală înainte de livrare către client |
+| `reels-pro` | Montaj de reels / shorts cu motion graphics „de agenție” (stil Milad Aslani, Barsolmedia): cuvânt uriaș în… |
+| `reference-style` | Editează în stilul unui clip de referință dat de client (ritm, hook, format, culoare, subtitrări) |
+| `retention` | Structura atenției într-un clip și citirea graficului de retenție, ca la un producător de canal mare |
+| `screen-recording` | Tutoriale, demo-uri de aplicații / SaaS, prezentări de produs și cursuri filmate de pe ecran (OBS, Loom,… |
+| `shoot-guide` | Cum filmează clientul ca montajul să iasă bine, ca un director de imagine care îi lasă instrucțiuni pe o… |
+| `shorts-from-longform` | Extrage clipuri scurte virale (TikTok, Reels, YouTube Shorts, 15-60s) dintr-un video lung (podcast,… |
+| `storyboard` | Storyboard înainte de randare, ca opțiune: vezi pe o pagină, cadru cu cadru, ce o să iasă |
+| `sound-listen` | Urechea agentului în vedit |
+| `sound-theory` | Teoria sunetului aplicată în vedit, ca la un sound designer de film |
+| `talking-head-cleanup` | Curăță un video cu o persoană care vorbește la cameră (vlog, podcast, tutorial, UGC) |
+| `thumbnail` | Thumbnailuri și coperte care se văd în feed |
+| `typography` | Tipografia pe video, ca la un designer de titluri |
+| `vertical-reframe` | Reîncadrează un video orizontal (16:9) pentru vertical (9:16), pătrat sau 4:5, ținând subiectul în cadru,… |
+| `video-editor-core` | Workflow-ul de bază pentru orice editare video cu toolkit-ul vedit (MCP) |
+
 Motorul agenției noastre de editare video: îl folosim noi (Claude Code, agenții de pe VPS) ca să livrăm
 montaje clienților. Site-ul de mai jos merge, dar nu mai e direcția principală. Trei piese:
 
 1. **Toolkit (`vedit/`)**: server MCP cu 77 de tool-uri. Agentul modifică un *timeline declarativ*,
    iar randarea ffmpeg e deterministă. Merge cu Claude Code, Hermes Agent sau orice agent cu MCP.
-2. **Skills (`skills/`)**: 16 fișiere `SKILL.md` (format agentskills.io) care îi spun agentului *exact* cum să
+2. **Skills (`skills/`)**: 40 de fișiere `SKILL.md` (format agentskills.io) care îi spun agentului *exact* cum să
    editeze: ordinea pașilor, praguri numerice, reguli de decizie, condiția de „gata”.
 3. **Site + API (`web/`, `vedit/api/`)**: editor web cu upload, chat cu agentul, progres live, timeline editabil,
    editare după text, brand kit și export, peste un API FastAPI cu conturi, credite și plăți Stripe.
@@ -183,6 +259,20 @@ Autentificarea: `Authorization: Bearer <token>`, cookie-ul `vedit_session` sau `
 cp -r skills/* ~/.hermes/skills/          # skill-urile
 cat hermes/config.example.yaml            # adaugă blocul mcp_servers în ~/.hermes/config.yaml
 ```
+
+## Aplicația de montaj și culoare
+
+```bash
+pip install -e '.[app]'
+vedit-app                # sau: vedit-app numele-proiectului
+```
+
+Paginile Edit, Color și Deliver, cu aranjarea și scurtăturile din DaVinci Resolve. Lucrează pe aceleași proiecte ca
+agentul: ce schimbă unul vede și celălalt. Fișierele se trag din folder direct pe timeline sau în Media Pool; dublu-clic
+le deschide în Source, unde pui In și Out (I, O) și tragi doar bucata aleasă. Iconițele stinse sunt ce nu există încă.
+Pentru Mac și Windows, workflow-ul `app` din GitHub Actions scoate arhive
+gata de pornit. Nu sunt semnate: pe Mac, prima dată, System Settings → Privacy & Security → Open Anyway; pe Windows,
+More info → Run anyway.
 
 ## Test rapid din terminal (fără agent)
 

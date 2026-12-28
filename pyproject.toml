@@ -20,6 +20,9 @@ tts = ["piper-tts>=1.3"]
 diarize = ["pyannote.audio>=3.1"]
 # Site + API (vedit-server).
 server = ["fastapi>=0.110", "uvicorn[standard]>=0.29", "python-multipart>=0.0.9"]
+# Aplicația de montaj și culoare (Linux, macOS, Windows).
+app = ["PySide6-Essentials>=6.8", "PySide6-Addons>=6.8", "PyOpenGL>=3.1.7", "av>=12", "numpy",
+       "opencv-python-headless>=4.8", "imageio-ffmpeg>=0.5"]
 # Publicare pe conturile clienților (YouTube, Instagram, Facebook, TikTok): seiful criptat.
 publish = ["cryptography>=42"]
 # ffmpeg portabil, dacă nu e instalat în sistem (pe Arch: pacman -S ffmpeg).
@@ -27,6 +30,7 @@ bundled-ffmpeg = ["imageio-ffmpeg>=0.5"]
 dev = ["pytest>=8", "httpx>=0.27", "pyarrow", "cryptography>=42"]
 
 [project.scripts]
+vedit-app = "vedit.app.main:main"
 vedit-mcp = "vedit.mcp_server:main"
 vedit = "vedit.cli:main"
 vedit-server = "vedit.api.app:main"
@@ -37,6 +41,7 @@ vedit-sfx = "vedit.sfxlib:main"
 vedit-overlays = "vedit.overlaylib:main"
 vedit-music = "vedit.musiclib:main"
 vedit-blender = "vedit.blender_setup:main"
+vedit-engines = "vedit.motion.engines:main"
 vedit-listen = "vedit.listen:main"
 
 [build-system]
@@ -47,5 +52,5 @@ build-backend = "setuptools.build_meta"
 include = ["vedit*"]
 
 [tool.setuptools.package-data]
-vedit = ["models/*.onnx", "models/*.rnnn", "fonts/*.ttf", "fonts/*.txt", "motion/blocks/*.html", "motion/runtime/*",
-         "motion/fonts/*.ttf", "motion/fonts/*.txt", "motion/styles/*.json", "sfx_sources.json", "music_catalog.json"]
+vedit = ["app/fonts/*", "app/*.svg", "models/*.onnx", "models/*.rnnn", "fonts/*.ttf", "fonts/*.txt", "motion/blocks/*.html", "motion/runtime/*",
+         "motion/fonts/*.ttf", "motion/fonts/*.txt", "motion/styles/*.json", "motion/gd/*", "motion/hf/*", "sfx_sources.json", "music_catalog.json"]

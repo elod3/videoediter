@@ -18,6 +18,7 @@ from .fxchain import compile_chain
 from .probe import MediaInfo
 from . import status
 from .timeline import Clip, Crop, Timeline
+from .motion.engines import EXTERNAL
 
 
 def _even(x: float) -> int:
@@ -418,7 +419,7 @@ def motion_frames(tl: Timeline, assets: dict[str, MediaInfo], W: int, H: int, jo
             base["_track"] = mv.track
         if mv.scene:
             base["_scene"] = mv.scene
-        if mv.behind and mv.block.startswith(("ae_", "bl_")):  # EffectCraft și Blender știu că stau în spatele persoanei
+        if mv.behind and mv.block.startswith(EXTERNAL):  # motoarele externe știu că stau în spatele persoanei
             base["_behind"] = True
         if mv.block in DODGE and not mv.behind and "position" not in mv.params and not mv.full \
                 and not mv.params.get("full"):
@@ -427,9 +428,9 @@ def motion_frames(tl: Timeline, assets: dict[str, MediaInfo], W: int, H: int, jo
             base["_caps"] = tl.caption_y or (0.68 if H > W else 0.8)
         if tl.language and tl.language != "ro":
             base["_lang"] = tl.language   # 1,000,000 în engleză, 1.000.000 în română (V.num)
-        if DRAFT.get() and mv.block.startswith("bl_"):
+        if DRAFT.get() and mv.block.startswith(("bl_", "gd_")):
             base["_draft"] = True
-        if tl.motion_blur > 1 and not mv.block.startswith(("ae_", "bl_")):   # ele au blur-ul motorului lor
+        if tl.motion_blur > 1 and not mv.block.startswith(EXTERNAL):   # ele au blur-ul motorului lor
             base["_blur"] = tl.motion_blur   # intră în cheia de cache; engine.render_many face media pe obturator
         for layer in motion_layers(mv):
             params = {**base, "_layer": layer} if layer != "all" else base
@@ -537,6 +538,20 @@ def has_dovi(path: str) -> bool:
         return False
 
 
+@functools.lru_cache(maxsize=512)
+def untagged(path: str) -> bool:
+    """Imaginea e YUV, dar fișierul nu spune matricea (capturi de ecran, exporturi web)? Montajul o tratează ca
+    BT.709; fără etichetă, ffmpeg o citește ca BT.601 de îndată ce un filtru cere RGB (LUT, noduri): culorile sar."""
+    try:
+        r = subprocess.run([ffmpeg_bin(), "-hide_banner", "-i", path], capture_output=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    m = re.search(r"Video: .*?\b(yuvj?a?4\w+|nv\d+\w*|p0\d+\w*)(?:\(([^)]*)\))?", r.stderr.decode(errors="replace"))
+    if not m:
+        return False
+    return not any(re.match(r"(bt|smpte|fcc|ycgco|ycocg|ictcp|gbr)", x.strip()) for x in (m.group(2) or "").split(","))
+
+
 def tonemap(m: MediaInfo | None) -> str:
     """HDR (HLG de pe iPhone, PQ) -> SDR BT.709, înainte de orice altceva. Fără asta clipul iese spălat și gri.
 
@@ -544,7 +559,8 @@ def tonemap(m: MediaInfo | None) -> str:
     telefon, mobius pe HLG scoate în evidență marginea albă pe care procesarea HDR a telefonului o lasă în jurul
     oamenilor (măsurat pe Vlad, 2 nov 2026: „par îngeri”); BT.2390 o lasă aproape invizibilă. Fără Vulkan, mobius."""
     if m is None or not m.hdr:
-        return ""
+        # scale explicit, nu setparams: cu -ss/-t ffmpeg pune conversia automată la RGB ÎNAINTEA etichetei
+        return "scale=in_color_matrix=bt709:out_color_matrix=bt709," if m is not None and m.has_video and untagged(m.path) else ""
     if has_dovi(m.path) and placebo_ok():
         return ("libplacebo=tonemapping=bt.2390:colorspace=bt709:color_primaries=bt709:color_trc=bt709:"
                 "range=tv:format=yuv420p,")
@@ -558,17 +574,22 @@ def input_lut(tl: Timeline, asset: str) -> str:
     """LUT-ul de intrare al unui material log (color_input), înaintea oricărui grading."""
     p = tl.inputs.get(asset)
     if p and os.path.exists(p):
-        return "lut3d=file='" + p.replace("\\", "/").replace("'", r"\'") + "':interp=tetrahedral,"
+        return "lut3d=file='" + p.replace("\\", "/").replace(":", r"\:").replace("'", r"\'") + "':interp=tetrahedral,"
     return ""
 
 
 def _lut(tl: Timeline, asset: str) -> str:
-    tm = tonemap(ASSETS.get().get(asset)) + input_lut(tl, asset)
+    m, inp = ASSETS.get().get(asset), input_lut(tl, asset)
+    tm = tonemap(m) + inp
     grade = tl.grades.get(asset)
     if grade and os.path.exists(grade.lut):
-        lut = grade.lut.replace("\\", "/").replace("'", r"\'")
-        return f"{tm}lut3d=file='{lut}':interp=tetrahedral,"
-    return tm
+        lut = grade.lut.replace("\\", "/").replace(":", r"\:").replace("'", r"\'")
+        tm += f"lut3d=file='{lut}':interp=tetrahedral,"
+    elif not inp:
+        return tm
+    # LUT-ul lasă imaginea RGB; la o sursă fără etichetă ffmpeg s-ar întoarce în YUV cu BT.601
+    back = m is not None and not m.hdr and m.has_video and untagged(m.path)
+    return tm + ("scale=out_color_matrix=bt709:out_range=tv,format=yuv444p10le," if back else "")
 
 
 def _frame(tl: Timeline, c: Clip, m: MediaInfo, W: int, H: int, pix: str = "") -> str:
