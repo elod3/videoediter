@@ -97,3 +97,19 @@ def test_api_round_trip(vhome, talking_video):
         r = c.post("/api/projects/r/resolve/import", files={"file": ("x.fcpxml", b"<html/>", "text/xml")})
         assert r.status_code == 422
         assert c.post("/api/projects/r/undo").json()["timeline"]["duration"] == 7.0
+
+
+def test_fcpxml_spine_fara_suprapuneri():
+    """Offset + durată pe spine = offsetul clipului următor, la cadru (Resolve taie clipul care se suprapune)."""
+    from fractions import Fraction
+    from vedit.resolve import _span, _t
+
+    frame = (1, 30)
+    starts = [0, 5.0333, 9.1, 15.6667, 20.1667]
+    ends = starts[1:] + [29.2]
+
+    def fr(s):
+        s = s.rstrip("s")
+        return Fraction(s) * 30
+    for a, b, nxt in zip(starts, ends, starts[1:]):
+        assert fr(_t(a, frame)) + fr(_span(a, b, frame)) == fr(_t(nxt, frame))

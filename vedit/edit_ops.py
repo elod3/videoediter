@@ -739,6 +739,11 @@ class EditOps:
                 raise ValueError(f"images.{k}: nu există asset-ul {aid}")
             if mo.image_file(m.path) is None:
                 raise ValueError(f"images.{k}: {aid} nu e o poză (png, jpg, webp)")
+        for k, kind in mo.BLOCK_HELP.get(block, {}).get("params", {}).items():
+            if kind.rstrip("*") == "path" and params.get(k):   # modele .glb și proiecte de pe disc: prin lacăt
+                from . import guard
+
+                params[k] = str(Path(guard.check_path(str(params[k]), self.dir)).expanduser().resolve())
         warnings = mo.validate(block, params, end - start, images)
         if block == "bl_scene":   # montajul ia o copie înghețată a scenei (blender.snapshot)
             from .motion import blender as bl
@@ -977,6 +982,9 @@ class EditOps:
         for aid in self.s.assets:
             info = dict(self.s.meta.get(aid, {}))
             info["role"] = self.s.roles.get(aid, "")
+            m = self.s.assets[aid]
+            if m.has_video:
+                info.update(width=m.width, height=m.height, fps=m.fps, bitrate=m.bitrate)
             out[aid] = info
         return out
 
@@ -1431,6 +1439,8 @@ class EditOps:
         from .motion.engine import inspect
         from .reelcheck import Issue
 
+        from .motion.engines import EXTERNAL
+
         tl, jobs = self.tl, []
         render.motion_frames(tl, {k: v for k, v in self.s.assets.items()}, tl.width, tl.height, jobs)
         owners = [mv for mv in tl.motion for _ in render.motion_layers(mv)]
@@ -1438,7 +1448,7 @@ class EditOps:
         W, H = (tl.width // 2, tl.height // 2) if max(tl.width, tl.height) > 1280 else (tl.width, tl.height)
         for mv, j in zip(owners, jobs):
             layer = j["params"].get("_layer", "all")
-            if (mv.id, layer) in done or j["block"].startswith(("ae_", "bl_")):
+            if (mv.id, layer) in done or j["block"].startswith(EXTERNAL):
                 continue
             done.add((mv.id, layer))   # ambele straturi: scrisul de mână din fața persoanei e doar pe „front”
             r = inspect(j["block"], j["params"], j["style"], W, H, j["duration"], j.get("images"))

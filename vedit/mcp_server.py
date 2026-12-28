@@ -24,7 +24,8 @@ INSTRUCTIONS = """vedit: editor video pentru agenți. Înainte de ORICE motion g
 graphic_add, titluri animate, cifre, kinetic typography, reels cu animații) citește ghidul: motion_guide("principles")
 (meseria: timing, curbe, coregrafie, compoziție, ce arată ieftin), apoi motion_guide("effectcraft") pentru blocurile
 ae_* (EffectCraft, nivel After Effects) și motion_guide("reels") la reels verticale cu vorbitor. Pentru 3D, VFX și
-orice ce cere tot Blenderul: motion_guide("blender"), apoi blender_scene / blender_look / motion_add bl_scene. Fiecare bloc se
+orice ce cere tot Blenderul: motion_guide("blender"), apoi blender_scene / blender_look / motion_add bl_scene.
+3D rapid, particule, modele .glb, plimbări prin clădiri: motion_guide("godot"). HTML liber: motion_guide("hyperframes"). Fiecare bloc se
 verifică pe cadre cu motion_preview înainte de render. Înainte de grading, look sau thumbnail: motion_guide("color")
 și color_check; înainte de sfx / muzică: motion_guide("sound") și, după sfx_auto, mix_check."""
 
@@ -767,6 +768,8 @@ GUIDES = {  # motion_guide: skill-urile de motion, pentru orice agent (și cei f
     "music": "music-rights/SKILL.md", "perf": "performance-loop/SKILL.md", "original": "originality/SKILL.md",
     "blender": "motion-blender/SKILL.md", "bpy": "motion-blender/references/cookbook.md",
     "vfx": "motion-blender/references/vfx.md",
+    "godot": "motion-godot/SKILL.md", "hyperframes": "motion-hyperframes/SKILL.md",
+    "styles": "motion-hyperframes/references/stiluri.md",
     "edit": "edit-theory/SKILL.md", "type": "typography/SKILL.md", "framing": "composition/SKILL.md",
     "retention": "retention/SKILL.md",
 }
@@ -781,7 +784,8 @@ def motion_guide(topic: str = "index", query: str = "") -> str:
     grading, pielea), sound (teoria sunetului: straturi, mascare, sincronizare, telefon), listen (cum citești
     audio_listen / audio_search: bătăi, structură, drop, vârful unui efect), thumbs (contrastul în
     thumbnailuri, măsurat), blender (3D și VFX cu tot Blenderul: blender_scene, bl_*), bpy (cookbook bpy verificat),
-    vfx (obiecte 3D în filmare: umbre, lumină potrivită, tracking), edit (teoria montajului: unde tai, sunetul la
+    vfx (obiecte 3D în filmare: umbre, lumină potrivită, tracking), godot (3D în timp real: gd_*), hyperframes
+    (compoziții HTML libere: hf_*), styles (stiluri de ilustrație făcute din cod și cu ce motor), edit (teoria montajului: unde tai, sunetul la
     tăietură, punch-in, lungimea cadrelor), type (tipografie: mărimea pe telefon, ierarhie, fonturi, zone sigure),
     framing (încadrare: linia ochilor, aerul de deasupra capului, mărimea feței), retention (hook, mijloc, final,
     citirea graficului de retenție). topic="index" le listează."""
@@ -833,12 +837,58 @@ def motion_add(project: str, block: str, start: float, end: float, params: str =
     Blocurile ae_* (ae_title_3d, ae_kinetic, ae_counter, ae_burst, ae_sweep_title, ae_lower_third, ae_script cu
     cod JSX propriu) sunt randate de EffectCraft, la nivel de After Effects: motion_guide("effectcraft").
     Blocurile bl_* sunt randate de Blender: bl_title_3d, bl_script (cod bpy) și bl_scene {"scene": "nume"} = o scenă
-    construită cu blender_scene (montajul ia o copie; blender_scene o actualizează): motion_guide("blender")."""
+    construită cu blender_scene (montajul ia o copie; blender_scene o actualizează): motion_guide("blender").
+    Blocurile gd_* sunt randate de Godot (3D în timp real: gd_model, gd_confetti, gd_script, gd_project):
+    motion_guide("godot"). Blocurile hf_* de Hyperframes (hf_script, hf_project): motion_guide("hyperframes")."""
     p = json.loads(params or "{}")
     imgs = json.loads(images or "{}")
     if not isinstance(p, dict) or not isinstance(imgs, dict):
         raise ValueError("params și images: obiecte JSON")
     return Project(project).motion_add(block, start, end, p, style, imgs, track, behind)
+
+
+@tool
+def assets3d_search(query: str, kind: str = "model", source: str = "", limit: int = 6) -> str:
+    """Modele 3D, materiale scanate și lumini HDRI libere, pentru gd_* și bl_*. kind: model, texture, hdri. source:
+    polyhaven, ambientcg, sketchfab, fab (gol = toate). Caută în engleză („oak table”). „direct” se aduce cu
+    assets3d_get; „browser” cere cont: deschizi pagina în browserul omului, descarci glTF / GLB, apoi assets3d_add."""
+    from .assets3d import search
+
+    found, dead = search(query, kind, source, limit)
+    rows = [f"- {x['source']} | {x['id']} | {x['name']} | {x['license']} | {x['author']}"
+            + (f" | {x['faces']} fețe" if x["faces"] else "") + f" | {x['get']} | {x['url']}" for x in found]
+    return "\n".join(rows or ["nimic găsit"]) + (f"\nN-au răspuns: {', '.join(dead)}" if dead else "")
+
+
+@tool
+def assets3d_get(project: str, source: str, id: str, kind: str = "model", name: str = "") -> str:
+    """Aduce un rezultat „direct” din assets3d_search: modelul în proiect/3d/<name>.glb (pentru gd_model), materialul
+    sau lumina în biblioteca comună (scan("<name>"), light("<name>")). Creditul se scrie în proiect/3d/CREDITE.md."""
+    from .assets3d import get
+
+    return get(Project(project).dir, source, id, kind, name)
+
+
+@tool
+def assets3d_add(project: str, file: str, name: str, title: str, author: str, license: str, url: str) -> str:
+    """Un model sau material descărcat din browser (Sketchfab, Fab): .glb, sau .zip cu glTF ori cu hărțile
+    materialului. title, author, license, url: de pe pagina lui, pentru credit. Licențele NC / ND sunt refuzate."""
+    from pathlib import Path as _P
+
+    from .assets3d import add
+
+    p = Project(project)
+    return add(p.dir, _P(guard.check_path(file, p.dir)).expanduser(), name, title, author, license, url)
+
+
+@tool
+def engines_setup(action: str = "status") -> str:
+    """Motoarele din spatele blocurilor gd_* și hf_*. action: status, install godot sau install hyperframes (versiuni
+    și sume fixate; primul bloc le instalează oricum singur). Godot-ul lui vedit e separat de cel instalat de om."""
+    from .motion import engines
+
+    a = action.split()
+    return engines.install(a[1]) if a[:1] == ["install"] and len(a) == 2 else engines.status()
 
 
 @tool
@@ -1389,6 +1439,55 @@ def captions_check(project: str, standard: str = "netflix") -> str:
     """Verifică subtitrările: `onscreen` = flash-uri sub 0,2 s și ziduri de text în cele arse pe video;
     `issues_rebuilt` = ce rămâne după refacerea la standard (de obicei vorbire foarte rapidă)."""
     return json.dumps(Project(project).captions_check(standard), ensure_ascii=False)
+
+
+@tool
+def resolve_export(project: str, path: str = "") -> str:
+    """Montajul ca FCPXML 1.9 pentru DaVinci Resolve (și Final Cut): V1 pe linia principală, B-roll-ul deasupra,
+    muzica și vocea pe piste audio, fișierele originale legate prin cale absolută. În Resolve: File > Import >
+    Timeline, cu „Automatically import source clips” bifat. Efectele, subtitrările și graficele nu trec (pentru ele:
+    handoff_export). path gol = renders/<proiect>.fcpxml în proiect."""
+    from pathlib import Path as _P
+
+    from .resolve import to_fcpxml
+
+    p = Project(project)
+    if not p.tl.clips:
+        return "EROARE: timeline-ul e gol."
+    out = _P(guard.check_path(path, home() / project)) if path else p.dir / "renders" / f"{project}.fcpxml"
+    out = out.expanduser()
+    if out.is_dir() or out.suffix.lower() not in (".fcpxml", ".xml"):
+        out = out / f"{project}.fcpxml" if out.is_dir() else out.with_suffix(".fcpxml")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(to_fcpxml(p.tl, p.s.assets, project), encoding="utf-8")
+    return f"{out} ({len(p.tl.clips)} clipuri, {p.tl.duration:.2f}s). În Resolve: File > Import > Timeline."
+
+
+@tool
+def resolve_import(project: str, path: str) -> str:
+    """Aplică în proiect un timeline exportat din DaVinci Resolve (File > Export > Timeline, format FCPXML 1.9; dacă
+    s-a ales 1.10+, path poate fi folderul .fcpxmld). Din Resolve vin tăieturile, ordinea, viteza și B-roll-ul;
+    încadrarea, efectele, subtitrările și graficele din vedit rămân pe clipurile din aceeași sursă. Se poate anula
+    cu undo."""
+    from pathlib import Path as _P
+
+    from .resolve import MAX_XML, ImportError_, apply_fcpxml, parse_fcpxml
+
+    f = _P(guard.check_path(path, home() / project)).expanduser()
+    if f.is_dir():
+        f = f / "Info.fcpxml"
+    if not f.is_file():
+        return f"EROARE: nu găsesc {f}"
+    if f.stat().st_size > MAX_XML:
+        return "EROARE: fișierul e prea mare pentru un timeline."
+    p = Project(project)
+    try:
+        parsed = parse_fcpxml(f.read_bytes(), p.s.assets)
+        with p.edit() as tl:
+            note = apply_fcpxml(tl, parsed, p.s.assets)
+    except ImportError_ as e:
+        return f"EROARE: {e}"
+    return f"{note}; acum {len(p.tl.clips)} clipuri, {p.tl.duration:.2f}s"
 
 
 @tool

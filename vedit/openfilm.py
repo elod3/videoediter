@@ -92,6 +92,7 @@ def _vtt(tl, c, s: float, path: Path) -> bool:
 def build(p, name: str = "openfilm") -> dict:
     """Filmul în renders/<name>/ (film.html, assets/, scenes/). Întoarce calea, pistele și ce nu trece."""
     from .motion.engine import page_for
+    from .motion.engines import EXTERNAL
     from .render import motion_frames, motion_layers
     from .render import render as render_tl
     from .sfx import sfx_path
@@ -109,7 +110,7 @@ def build(p, name: str = "openfilm") -> dict:
     lost: list[str] = []
     sections: list[list[str]] = []          # de sus în jos
 
-    # blocurile din față: pagini (HTML) sau WebM cu alfa (ae_*); cele din spatele persoanei intră în V1
+    # blocurile din față: pagini (HTML) sau WebM cu alfa (ae_*, bl_*, gd_*, hf_*); cele din spatele persoanei intră în V1
     jobs: list = []
     motion_frames(tl, p.s.assets, W, H, jobs)
     owners = [mv for mv in tl.motion for _ in motion_layers(mv)]
@@ -117,7 +118,7 @@ def build(p, name: str = "openfilm") -> dict:
     for mv, j in zip(owners, jobs):
         if mv.behind:
             continue
-        if j["block"].startswith("ae_"):
+        if j["block"].startswith(EXTERNAL):
             mov = out / "assets" / "motion" / f"{mv.id}_{mv.block}.webm"
             frames = next(str(d) for m2, d, layer in motion_frames(tl, p.s.assets, W, H) if m2.id == mv.id)
             _webm(frames, fps, mov)

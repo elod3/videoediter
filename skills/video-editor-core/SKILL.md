@@ -10,6 +10,11 @@ randarea e deterministă. Starea stă pe server, în proiect — nu o ține în 
 
 ## Ordinea fixă (nu sări pași)
 
+**Gustul omului:** dacă există `GUSTUL-MEU.md` în rădăcina repo-ului, citește-l înainte de pasul 3 (Plan).
+Regulile lui bat valorile implicite din skill-uri; o cerere explicită din chat bate gustul.
+**Storyboard (opțional):** dacă omul îl cere sau gustul lui îl vrea, după prima trecere prin pasul 4 și
+înainte de orice `render`, urmează skill-ul `storyboard`.
+
 0. **Clientul** — dacă proiectul e al unui client al agenției: `client_link` + `client_system(apply)` (skill
    `client-system`) și `footage_check` pe filmările noi (skill `shoot-guide`). Muzica pe conturi business: skill
    `music-rights`. Notițele de revizie: `review_notes` (skill `client-review`).

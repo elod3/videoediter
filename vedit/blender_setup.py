@@ -142,7 +142,8 @@ def _sha_for(version: str, p: str) -> tuple[str, str]:
 def _download(url: str, dest: Path, sha: str, log) -> None:
     h = hashlib.sha256()
     part = dest.with_name(dest.name + ".part")
-    with urllib.request.urlopen(url, timeout=60) as r, open(part, "wb") as f:
+    with urllib.request.urlopen(
+            urllib.request.Request(url, headers={"User-Agent": "vedit/0.1"}), timeout=60) as r, open(part, "wb") as f:
         total = int(r.headers.get("Content-Length") or 0)
         got, shown = 0, -1
         while chunk := r.read(1 << 20):

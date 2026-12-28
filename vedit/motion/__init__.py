@@ -236,6 +236,10 @@ from . import blender as _bl  # noqa: E402  (blocurile bl_*: rețetele din motio
 
 BLOCK_HELP.update(_bl.recipes())
 
+from . import external as _ext  # noqa: E402  (blocurile gd_* și hf_*: Godot și Hyperframes)
+
+BLOCK_HELP.update(_ext.recipes())
+
 # Blocurile cu text care, fără `position` dată, se mută singure de pe față (runtime: dodgeFace). Restul fie ocolesc
 # fața prin construcție (bubble, orbit_words, review...), fie stau intenționat peste/în spatele ei.
 DODGE = {"headline", "stat", "kinetic", "quote", "line_chart", "bars", "list", "compare", "steps", "day_counter",
@@ -268,7 +272,7 @@ def hits(block: str, params: dict, start: float, dur: float) -> list[tuple[str, 
     P = params
     out: list[tuple[str, float, float]] = []
     spec = BLOCK_HELP.get(block, {})
-    if spec.get("engine") == "blender":
+    if spec.get("engine") in ("blender", "godot", "hyperframes"):
         return [(k, start + t, db) for k, t, db in spec.get("hits", []) if t < dur]
     if spec.get("engine") == "effectcraft":  # rețetele își declară loviturile în antet (@hits)
         if spec.get("hits") == "stops":   # ae_canvas: whoosh cu vârful pe drumul camerei, pop discret pe stație
@@ -404,11 +408,22 @@ def validate(block: str, params: dict, duration: float, images: dict[str, str]) 
                 raise ValueError(f"{block}: lipsește {k}")
             continue
         if kind == "code":
-            lang = "Python bpy" if block.startswith("bl_") else "JSX"
+            lang = {"bl_": "Python bpy", "gd_": "GDScript", "hf_": "HTML"}.get(block[:3], "JSX")
             if not isinstance(v, str) or len(v) > 40000:
                 raise ValueError(f"{block}.{k}: cod {lang} (text, maxim 40000 de caractere)")
             if block == "bl_script":
                 _bl.check_script_allowed()
+            elif block in ("gd_script", "hf_script"):
+                _ext.en.check_code_allowed(lang)
+            continue
+        if kind == "path":
+            f = Path(v).expanduser() if isinstance(v, str) else None
+            if f is None or not f.exists():
+                raise ValueError(f"{block}.{k}: cale care există pe disc (am primit {v!r})")
+            if k == "model" and f.suffix.lower() not in (".glb", ".gltf"):
+                raise ValueError(f"{block}.{k}: un fișier .glb")
+            if k == "path":   # un proiect de pe disc rulează codul lui: aceleași condiții ca la codul agentului
+                _ext.en.check_code_allowed(block)
             continue
         if kind == "dict":
             if not isinstance(v, dict) or len(json.dumps(v)) > 8000:

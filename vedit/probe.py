@@ -21,6 +21,7 @@ class MediaInfo(BaseModel):
     rotation: int = 0
     transfer: str = ""     # color_transfer: arib-std-b67 (HLG, iPhone) / smpte2084 (PQ) = HDR
     primaries: str = ""
+    bitrate: int = 0       # bit/s ai pistei video (sau ai fișierului, dacă pista nu-l spune)
 
     @property
     def hdr(self) -> bool:
@@ -67,6 +68,7 @@ def _from_ffprobe(path: str, data: dict) -> MediaInfo:
             info.fps = _fps(s.get("avg_frame_rate") or s.get("r_frame_rate") or "0")
             info.transfer = s.get("color_transfer", "") or ""
             info.primaries = s.get("color_primaries", "") or ""
+            info.bitrate = int(s.get("bit_rate") or 0)
             rot = int(s.get("tags", {}).get("rotate", 0) or 0)
             for sd in s.get("side_data_list", []) or []:
                 if "rotation" in sd:
@@ -76,6 +78,8 @@ def _from_ffprobe(path: str, data: dict) -> MediaInfo:
             info.has_audio = True
     if info.rotation in (90, 270):
         info.width, info.height = info.height, info.width
+    if info.has_video and not info.bitrate:
+        info.bitrate = int(data.get("format", {}).get("bit_rate") or 0)
     return info
 
 

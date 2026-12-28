@@ -28,6 +28,23 @@ description: Verificarea finală înainte de livrare către client - rulează QA
    - primele 2 secunde au hook (`reel_check`) și durata respectă brief-ul.
 5. Raport final: cale, durată, format, 3-5 bullet-uri cu ce s-a făcut, probleme rămase.
 
+## Calitate pe Instagram (nov 2026)
+
+Un fișier 1080x1920 „HD” poate arăta prost pe Instagram. Clipul Ty Gibson pt Rise Up a ieșit HD din vedit și a
+arătat a terci în aplicație. Cauzele, în ordinea în care contează:
+1. **Sursa.** Podcastul de pe YouTube luat la 1080p / 0,8 Mbps, decupat vertical: în cadru intrau ~600 px, mărite la
+   1080. Același episod exista în 4K / 13 Mbps. La orice sursă de YouTube: `yt-dlp -F`, apoi cea mai mare rezoluție
+   (`-f 'bv*[height>=2160]+ba/bv*+ba'`). `reel_check` dă P1 când imaginea e mărită peste 1,5x sau sursa e sub
+   0,04 biți/pixel.
+2. **Instagram recomprimă tot** și ține clipul la calitate mai mică cât are puține vizualizări (Mosseri, 2024).
+   Nu poți plăti ca să scapi de asta; poți doar să-i dai cea mai curată imagine. Mărirea și artefactele sursei se
+   văd de două ori după recomprimarea lor.
+3. **La urcare:** din aplicație, cu „Upload at highest quality” pornit (Settings → Data usage and media quality),
+   pe Wi-Fi, fără filtre sau editări în aplicația Instagram. Spune-i asta omului care postează.
+4. **Fișierul:** 1080x1920, H.264 High, yuv420p, bt709, fps-ul sursei, ~8-12 Mbps. Fără 4K (IG îl scalează el, mai
+   prost) și fără `unsharp` sau grain puternic peste o sursă slabă: ascuțirea scoate artefactele în față, iar
+   encoderul IG le transformă în blocuri.
+
 ## Brand și livrare
 
 - **Brand** doar dacă clientul a dat logo / culori / font / intro-outro (sau brief-ul o cere). Aplică-l ÎNAINTE de

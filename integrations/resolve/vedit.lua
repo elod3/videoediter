@@ -10,6 +10,11 @@ nu trebuie Python instalat). Vorbește cu vedit-server prin curl, care e deja pe
                         subtitrările și graficele din vedit rămân; tăieturile, ordinea, viteza și B-roll-ul
                         vin din Resolve. Pasul se poate anula din site („Anulează”).
 
+Merge doar în DaVinci Resolve Studio. În varianta gratuită (testat pe 21.1.1) Lua n-are `io` și nici
+`fu.UIManager`, deci scriptul nu poate vorbi cu vedit și nici deschide fereastra. Acolo dus-întorsul se face
+cu meniul File: vedit scrie FCPXML-ul (tool-ul `resolve_export`), Resolve îl ia cu File > Import > Timeline,
+iar ce iese din File > Export > Timeline (FCPXML 1.9) se aplică în vedit cu `resolve_import`.
+
 Setările (adresa serverului, tokenul) se țin minte în ~/.vedit-resolve.
 Instalare: `make resolve-install` din repo (copiază scriptul în folderul de scripturi al Resolve).
 ]]
@@ -93,7 +98,8 @@ local function push(conf, name)
   local tl = proj:GetCurrentTimeline()
   if not tl then return false, "Niciun timeline deschis." end
   local path = TMP .. "vedit-out-" .. name .. ".fcpxml"
-  local fmt = resolve.EXPORT_FCPXML_1_10 or resolve.EXPORT_FCPXML_1_9 or resolve.EXPORT_FCPXML_1_8
+  -- 1.9 = un singur fișier; 1.10+ iese ca folder .fcpxmld, pe care curl nu-l poate trimite
+  local fmt = resolve.EXPORT_FCPXML_1_9 or resolve.EXPORT_FCPXML_1_8 or resolve.EXPORT_FCPXML_1_10
   if not tl:Export(path, fmt, resolve.EXPORT_NONE) then return false, "Exportul FCPXML din Resolve a eșuat." end
   local body, e = curl(conf, "-X POST -H 'Content-Type: application/xml' --data-binary @" .. q(path) .. " "
     .. q(conf.server .. "/api/projects/" .. name .. "/resolve/import"))
@@ -110,8 +116,13 @@ local function guess(conf)
 end
 
 -------------------------------------------------------------------- fereastra
+local ui = fu and fu.UIManager
+if not ui or not io then
+  print("[vedit] Scriptul merge doar în DaVinci Resolve Studio. În varianta gratuită: File > Import > Timeline"
+    .. " (fișierul de la resolve_export) și File > Export > Timeline, FCPXML 1.9 (pentru resolve_import).")
+  return
+end
 local conf = read_conf()
-local ui = fu.UIManager
 local disp = bmd.UIDispatcher(ui)
 local win = disp:AddWindow({
   ID = "vedit", WindowTitle = "vedit ⇄ Resolve", Geometry = { 200, 200, 460, 250 },

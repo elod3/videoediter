@@ -21,6 +21,7 @@ import time
 from pathlib import Path
 
 from .. import status
+from .engines import EXTERNAL
 
 HERE = Path(__file__).parent
 BLOCKS = HERE / "blocks"
@@ -250,6 +251,11 @@ def cache_key(block: str, params: dict, style: dict, width: int, height: int, fp
 
         files = bl.cache_files(block)
         h.update(bl.cache_salt())
+    elif block.startswith(("gd_", "hf_")):  # Godot, Hyperframes: versiunea fixată, biblioteca, proiectul de pe disc
+        from . import external
+
+        files = []
+        h.update(external.cache_extra(block, params))
     else:
         files = [BLOCKS / f"{block}.html", *RUNTIME.iterdir()]
         if block.startswith("ill_"):
@@ -287,14 +293,17 @@ def render_many(jobs: list[dict]) -> list[Path]:
     import queue
     import threading
 
-    ext = [j for j in jobs if j["block"].startswith(("ae_", "bl_"))]
-    if ext:  # blocurile EffectCraft (effectcraft-cli) și Blender; restul de Chromium
-        from . import blender, effectcraft
+    ext = [j for j in jobs if j["block"].startswith(EXTERNAL)]
+    if ext:  # EffectCraft (effectcraft-cli), Blender, Godot, Hyperframes; restul de Chromium
+        from . import blender, effectcraft, external
 
         effectcraft.render_jobs([j for j in ext if j["block"].startswith("ae_")])
         blender.render_jobs([j for j in ext if j["block"].startswith("bl_")])
+        for j in ext:   # pe rând: fiecare umple deja placa video sau procesorul
+            if j["block"].startswith(("gd_", "hf_")):
+                external.render_job(j)
         outs_all = [Path(j["out_dir"]) for j in jobs]
-        jobs = [j for j in jobs if not j["block"].startswith(("ae_", "bl_"))]
+        jobs = [j for j in jobs if not j["block"].startswith(EXTERNAL)]
         if not jobs:
             return outs_all
         render_many(jobs)
@@ -417,6 +426,10 @@ def still(block: str, params: dict, style: dict, width: int, height: int, durati
         from . import blender
 
         return blender.still(block, params, style, width, height, duration, at, images)
+    if block.startswith(("gd_", "hf_")):
+        from . import external
+
+        return external.still(block, params, style, width, height, duration, at, images)
     page = page_for(block, params, style, width, height, duration, images or {})
     cdp = _Pipe(width, height)
     try:
@@ -466,7 +479,7 @@ def inspect(block: str, params: dict, style: dict, width: int, height: int, dura
             images: dict[str, str] | None = None, samples: int = 8) -> dict:
     """Problemele unui bloc pe care o captură nu le spune: text tăiat (în ≥ 2 din `samples` momente), fonturi care
     nu s-au încărcat, eroare în pagină. {"cut": [(motiv, text, [t...])], "fonts": [...], "error": str}."""
-    if block.startswith(("ae_", "bl_")):
+    if block.startswith(EXTERNAL):
         return {"cut": [], "fonts": [], "error": ""}
     page = page_for(block, params, style, width, height, duration, images or {})
     cdp = _Pipe(width, height)

@@ -95,6 +95,33 @@ def _originality(tl: Timeline, sources: dict) -> list[Issue]:
                   "adaugă o idee: voce, text care explică ce nu se vede, grafică cu informație nouă")]
 
 
+def _sharpness(tl: Timeline, sources: dict) -> list[Issue]:
+    """Claritatea reală a imaginii, nu cea de pe etichetă. Ty Gibson pt Rise Up (nov 2026): podcast YouTube luat la
+    1080p / 0,8 Mbps, decupat vertical (~600 px lățime) și mărit la 1080x1920 = „HD” pe hârtie, terci pe Instagram,
+    care recomprimă tot (și mai tare la clipurile cu puține vizualizări). Același episod exista în 4K / 13 Mbps."""
+    out, seen = [], set()
+    for c in tl.clips:
+        info = sources.get(c.asset, {})
+        W, H = info.get("width") or 0, info.get("height") or 0
+        if not W or not H or c.asset in seen:
+            continue
+        seen.add(c.asset)
+        k = (max if tl.fill == "crop" else min)(tl.width / W, tl.height / H) * max(c.crop.zoom, 1.0)
+        if k > 1.15:
+            px = round(tl.width / k)
+            out.append(Issue("P1" if k > 1.5 else "P2", -1,
+                             f"{c.asset}: imaginea e mărită {k:.1f}x (în cadru intră doar ~{px} px din sursă pe {tl.width})",
+                             "sursă la rezoluție mai mare (YouTube: yt-dlp -f 'bv*[height>=2160]+ba/bv*+ba'; filmare 4K) "
+                             "sau zoom mai mic; pe Instagram mărirea se vede de 2 ori"))
+        br, fps = info.get("bitrate") or 0, info.get("fps") or 25
+        bpp = br / (W * H * fps) if br else 1
+        if bpp < 0.04:
+            out.append(Issue("P1", -1, f"{c.asset}: sursa e prea comprimată ({br / 1e6:.1f} Mbps la {W}x{H})",
+                             "ia o variantă cu bitrate mai mare (yt-dlp -F: cea mai mare rezoluție / bitrate); "
+                             "unsharp pe o sursă așa scoate artefactele în față"))
+    return out
+
+
 def check(tl: Timeline, sources: dict | None = None, accounts: dict | None = None) -> list[Issue]:
     """Regulile care se văd din structura montajului (fără să randăm). sources = proveniența asset-urilor
     (Project._sources), accounts = tipul conturilor clientului (vedit/clients.py)."""
@@ -102,7 +129,7 @@ def check(tl: Timeline, sources: dict | None = None, accounts: dict | None = Non
 
     out: list[Issue] = []
     if sources is not None:
-        out += _rights(tl, sources, accounts) + _originality(tl, sources)
+        out += _rights(tl, sources, accounts) + _originality(tl, sources) + _sharpness(tl, sources)
     dur = tl.duration
     reel = _reel(tl)
     starts = tl.starts()

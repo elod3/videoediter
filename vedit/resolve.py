@@ -44,6 +44,15 @@ def _t(seconds: float, frame: tuple[int, int]) -> str:
     return f"{v.numerator}s" if v.denominator == 1 else f"{v.numerator}/{v.denominator}s"
 
 
+def _span(a: float, b: float, frame: tuple[int, int]) -> str:
+    """Durata de la a la b, ca diferență de cadre rotunjite: clipurile lipite pe spine nu se suprapun cu un cadru
+    (Resolve ar tăia clipul următor) și nu lasă goluri."""
+    n, d = frame
+    fa = round(Fraction(a).limit_denominator(100000) * d / n)
+    fb = round(Fraction(b).limit_denominator(100000) * d / n)
+    return _t(float(Fraction((fb - fa) * n, d)), frame)
+
+
 def _parse_t(s: str | None) -> float:
     if not s:
         return 0.0
@@ -112,7 +121,7 @@ def to_fcpxml(tl: Timeline, assets: dict, project: str) -> str:
         if dur <= 0:
             continue
         el = ET.SubElement(spine, "asset-clip", ref=ref[c.asset], name=f"{c.id} · {Path(assets[c.asset].path).name}",
-                           offset=_t(starts[i], frame), start=_t(c.src_in, frame), duration=_t(dur, frame),
+                           offset=_t(starts[i], frame), start=_t(c.src_in, frame), duration=_span(starts[i], ends[i], frame),
                            tcFormat="NDF")
         if abs(c.speed - 1) > 1e-6 or c.freeze:
             tm = ET.SubElement(el, "timeMap")
