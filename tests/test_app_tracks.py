@@ -1,8 +1,12 @@
 """Pistele: trase în sus sau în jos se fac singure; fade din colțuri; titlurile apar la timpul lor; firele se desfac la clic."""
 import numpy as np
 import pytest
-from PySide6.QtCore import QPoint, Qt
-from PySide6.QtTest import QTest
+
+pytest.importorskip("PySide6")
+pytest.importorskip("OpenGL")
+
+from PySide6.QtCore import QPoint, Qt  # noqa: E402
+from PySide6.QtTest import QTest  # noqa: E402
 
 from vedit import photo
 from vedit.timeline import Photo
