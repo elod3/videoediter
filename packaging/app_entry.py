@@ -2,6 +2,9 @@ import os
 import sys
 
 if __name__ == "__main__":
+    import multiprocessing
+
+    multiprocessing.freeze_support()      # altfel un proces ajutător al bibliotecilor ar deschide încă o fereastră vedit
     if sys.platform.startswith("linux") and getattr(sys, "frozen", False):
         # PyInstaller pune bibliotecile lui în față; ffmpeg-ul sistemului s-ar lega de ele și ar cădea
         old = os.environ.pop("LD_LIBRARY_PATH_ORIG", None)

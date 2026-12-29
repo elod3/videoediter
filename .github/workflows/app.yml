@@ -16,6 +16,7 @@ jobs:
           - { os: macos-15, name: mac-apple-silicon }
           - { os: windows-latest, name: windows }
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -26,10 +27,10 @@ jobs:
       - run: pyinstaller --noconfirm packaging/vedit-app.spec
       - name: Probă (Linux)
         if: runner.os == 'Linux'
-        run: VEDIT_SELFTEST_NET=1 VEDIT_SELFTEST_LOG=$PWD/log.txt xvfb-run -a dist/vedit/vedit --selftest || (cat log.txt; exit 1)
+        run: VEDIT_SELFTEST_NET=1 VEDIT_SELFTEST_LOG=$PWD/log.txt xvfb-run -a dist/vedit/vedit --selftest || (cat log.txt; tail -5 log.txt.pasi; cat log.txt.fire; exit 1)
       - name: Probă (macOS)
         if: runner.os == 'macOS'
-        run: VEDIT_SELFTEST_NET=1 VEDIT_SELFTEST_LOG=$PWD/log.txt dist/vedit.app/Contents/MacOS/vedit --selftest || (cat log.txt; exit 1)
+        run: VEDIT_SELFTEST_MAX=420 VEDIT_SELFTEST_NET=1 VEDIT_SELFTEST_LOG=$PWD/log.txt dist/vedit.app/Contents/MacOS/vedit --selftest || (cat log.txt; tail -5 log.txt.pasi; cat log.txt.fire; exit 1)
       - name: Probă (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -38,6 +39,7 @@ jobs:
           $env:VEDIT_SELFTEST_LOG = "$PWD\log.txt"
           $p = Start-Process dist\vedit\vedit.exe --selftest -Wait -PassThru
           Get-Content log.txt
+          if ($p.ExitCode) { Get-Content log.txt.pasi -Tail 5; Get-Content log.txt.fire }
           exit $p.ExitCode
       - name: Arhivă
         shell: bash

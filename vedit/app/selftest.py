@@ -1,16 +1,28 @@
 """Proba aplicației împachetate, pe orice sistem: `vedit --selftest` creează un proiect, îl colorează și îl randează."""
 from __future__ import annotations
 
-import threading
+import faulthandler
 import json
 import os
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
 
+def _say(text: str) -> None:
+    """Pasul curent, scris imediat: dacă proba se blochează, se vede unde."""
+    f = os.environ.get("VEDIT_SELFTEST_LOG")
+    if f:
+        with open(f + ".pasi", "a", encoding="utf-8") as h:
+            h.write(f"{time.strftime('%H:%M:%S')} {text}\n")
+
+
 def run() -> int:
+    if f := os.environ.get("VEDIT_SELFTEST_LOG"):
+        run.stacks = open(f + ".fire", "w")  # noqa: SIM115 - rămâne deschis cât ține proba
+        faulthandler.dump_traceback_later(int(os.environ.get("VEDIT_SELFTEST_MAX", 720)), exit=True, file=run.stacks)
     from .main import Main, _quiet_windows, make_app
 
     _quiet_windows()
@@ -24,9 +36,11 @@ def run() -> int:
             src = Path(d) / "sursă.mp4"
             ff(["-y", "-f", "lavfi", "-i", "testsrc2=s=640x360:r=25:d=2", "-f", "lavfi", "-i", "sine=d=2", "-shortest",
                 "-c:v", "libx264", "-pix_fmt", "yuv420p", str(src)])
+            _say("proiect")
             p = Project("proba")
             p.add_asset(str(src))
             p.add_clip("a0", 0, 1.5)
+            _say("fereastra")
             app = make_app()
             w = Main()
             w.show()
@@ -35,6 +49,7 @@ def run() -> int:
             while w.lib.pending and time.time() < end:
                 app.processEvents()
                 time.sleep(0.01)
+            _say("Color")
             w.go("Color")
             w.color.change({"sat": 70, "contrast": 1.2, "w_shape": "circle"}, True)
             end = time.time() + 2
@@ -43,6 +58,7 @@ def run() -> int:
                 time.sleep(0.01)
             gl = w.cv.view.gl_error or "OpenGL ok"
             assert w.color.base is not None and w.color.base.any(), "viewerul n-a primit niciun cadru"
+            _say("randare")
             r = Project("proba").render(preview=True, name="proba")
             assert Path(r["path"]).stat().st_size > 1000
             w.close()
@@ -69,6 +85,7 @@ def deep(d: Path) -> list[str]:
     tone, pic = ["-f", "lavfi", "-i", "sine=d=2"], ["-f", "lavfi", "-i", "testsrc2=s=320x180:r=25:d=2"]
 
     def step(name, fn):
+        _say(name)
         try:
             fn()
         except Exception as e:  # noqa: BLE001 - se adună toate, nu se oprește la prima
