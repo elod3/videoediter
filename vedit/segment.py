@@ -20,8 +20,9 @@ from __future__ import annotations
 
 import os
 import subprocess
-import urllib.request
 from pathlib import Path
+
+from .fetch import fetch
 
 import numpy as np
 
@@ -51,7 +52,7 @@ def _fetch(src: str, name: str, env: str) -> Path:
         dst.parent.mkdir(parents=True, exist_ok=True)
         tmp = dst.with_suffix(".part")
         try:
-            urllib.request.urlretrieve(src, tmp)
+            fetch(src, tmp)
         except OSError as e:
             raise RuntimeError(f"nu pot descărca modelul de decupare ({e}); setează {env}") from e
         tmp.replace(dst)

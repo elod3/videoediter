@@ -12,9 +12,10 @@ from __future__ import annotations
 import json
 import os
 import re
-import urllib.request
 import wave
 from pathlib import Path
+
+from .fetch import fetch
 
 import numpy as np
 
@@ -52,7 +53,7 @@ def _voice_file(lang: str) -> Path:
         for ext in (".onnx.json", ".onnx"):
             tmp = dst.with_name(dst.name.replace(".onnx", ext) + ".part")
             try:
-                urllib.request.urlretrieve(f"{BASE}/{rel}{ext}", tmp)  # noqa: S310 (URL fix din config)
+                fetch(f"{BASE}/{rel}{ext}", tmp)  # noqa: S310 (URL fix din config)
             except OSError as e:
                 raise RuntimeError(f"nu pot descărca vocea {lang} ({e})") from e
             tmp.replace(dst.with_name(dst.name.replace(".onnx", ext)))
@@ -68,8 +69,12 @@ def sentences(text: str) -> list[str]:
 def synth(text: str, lang: str, out: str, speed: float = 1.0, pause: float = 0.28) -> list[tuple[float, float, str]]:
     """Scrie vocea în `out` (WAV 48 kHz mono) și întoarce cuvintele cu timpi: [(start, end, cuvânt)]."""
     try:
-        from piper import PiperVoice
-        from piper.config import SynthesisConfig
+        try:
+            from piper_tts import PiperVoice
+            from piper_tts.config import SynthesisConfig
+        except ImportError:                       # numele pachetului până la 1.8
+            from piper import PiperVoice
+            from piper.config import SynthesisConfig
     except ImportError as e:
         raise RuntimeError("voice-over-ul cere Piper: pip install 'vedit[tts]'") from e
     if not 0.6 <= speed <= 1.6:

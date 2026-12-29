@@ -8,6 +8,8 @@ from __future__ import annotations
 import math
 from typing import Annotated, Literal
 
+from uuid import uuid4
+
 from pydantic import AfterValidator, BaseModel, Field, model_validator
 
 
@@ -40,7 +42,8 @@ class Crop(BaseModel):
 
 TRANSITIONS = ("fade", "dissolve", "fadeblack", "fadewhite", "wipeleft", "wiperight", "slideleft", "slideright",
                "slideup", "slidedown", "smoothleft", "smoothright", "circleopen", "circleclose", "radial",
-               "zoomin", "hblur", "pixelize",
+               "zoomin", "hblur", "pixelize", "wipeup", "wipedown", "rectcrop", "distance", "vertopen", "horzopen", "diagtl", "diagbr",
+               "squeezeh", "squeezev", "smoothup", "smoothdown", "fadegrays", "coverleft", "coverright", "revealleft", "revealright",
                # „de editor”: tranziția de bază + efectul pus doar pe fereastra ei (render._join / PRO_TRANSITIONS)
                "whipleft", "whipright", "whipup", "whipdown", "zoomthrough", "glitch", "blurdissolve", "lightleak",
                "invertwhip", "chromawhip")
@@ -88,6 +91,7 @@ class Node(BaseModel):
     anim: dict[str, list[dict]] = {}
     x: float = 0.0
     y: float = 0.0
+    on: bool = True
 
     @model_validator(mode="after")
     def _params(self):
@@ -191,6 +195,48 @@ class Privacy(BaseModel):
     style: Literal["blur", "pixel"] = "blur"
 
 
+class Xform(BaseModel):
+    """Transform, Cropping și Composite din Inspector (vedit/xform.py). Cheile au timpul din sursa clipului."""
+    params: dict[str, float | str] = {}
+    anim: dict[str, list[dict]] = {}
+    off: list[Literal["transform", "crop", "composite"]] = []   # secțiunile stinse din comutatorul roșu
+
+    def live(self) -> tuple[dict, dict]:
+        """(params, anim) fără secțiunile stinse."""
+        from .xform import CROP
+
+        def on(k):
+            return not ("composite" if k == "opacity" else "crop" if k in CROP else "transform") in self.off
+
+        return {k: v for k, v in self.params.items() if on(k)}, {k: v for k, v in self.anim.items() if on(k)}
+
+    @model_validator(mode="after")
+    def _valid(self):
+        from .nodes import clean_anim, clean_params
+
+        self.params, self.anim = clean_params("xform", self.params), clean_anim("xform", self.anim)
+        return self
+
+
+def faded(xf: "Xform | None", vin: float, vout: float, k0: float, k1: float, rate: float = 1.0) -> "Xform | None":
+    """Transformarea cu fade-urile din colțuri topite în curba de opacitate; `k0`..`k1`: cheile clipului."""
+    if vin <= .01 and vout <= .01 or k1 - k0 < .02:
+        return xf
+    from .nodes import interp
+
+    params, anim = xf.live() if xf else ({}, {})
+    rows = [(r["t"], r["v"], r.get("ease", "smooth")) for r in anim.get("opacity", [])]
+    a = min(vin * rate, k1 - k0)
+    b = min(vout * rate, k1 - k0 - a)
+    ts = {k0, k0 + a, k1 - b, k1}
+    if rows:                                           # peste o opacitate deja animată curba se citește din loc în loc
+        ts |= {k0 + (k1 - k0) * k / 32 for k in range(33)} | {q for r in rows for q in (r[0] - 1e-3, r[0]) if k0 < q < k1}
+    level = lambda t: interp(rows, t) if rows else float(params.get("opacity", 1))  # noqa: E731
+    ramp = lambda t: min(1.0, (t - k0) / a if a > 1e-6 else 1, (k1 - t) / b if b > 1e-6 else 1)  # noqa: E731
+    keys = [{"t": round(t, 4), "v": max(level(t) * ramp(t), 0.0), "ease": "linear"} for t in sorted(ts)]
+    return Xform.model_construct(params={k: v for k, v in params.items() if k != "opacity"}, anim={**anim, "opacity": keys}, off=[])
+
+
 class Clip(BaseModel):
     """Un segment din sursă pe pista V1.
 
@@ -220,7 +266,29 @@ class Clip(BaseModel):
     retouch: float = 0.0                   # netezirea pielii pe fețe, 0..1 (masca: Timeline.skin_masks)
     denoise: Literal["", "light", "medium", "strong"] = ""  # zgomot de lumină slabă (telefon seara, interior)
     sharpen: float = 0.0                   # claritate adaptivă (cas), 0..1
-    nodes: NodeGraph | None = None         # efecte pe noduri (vedit/nodes.py), după `fx`
+    nodes: NodeGraph | None = None         # efecte pe noduri (vedit/nodes.py), după `fx`; pagina Color
+    fusion: NodeGraph | None = None        # compoziția din pagina Fusion: înaintea efectelor și a culorii
+    ofx: list[Node] = []                   # efectele puse din Effects Library, în ordine, înaintea culorii
+    xf: Xform | None = None                # Transform / Cropping / Composite din Inspector: după culoare
+    off: bool = False                      # clip dezactivat (D): negru și mut
+    pan: float = Field(0.0, ge=-1, le=1)   # stânga ↔ dreapta
+    fade_in: float = Field(0.0, ge=0)      # fade-uri de sunet, secunde
+    fade_out: float = Field(0.0, ge=0)
+    vin: float = Field(0.0, ge=0)          # fade-ul imaginii, tras din colțurile de pe timeline (secunde de montaj)
+    vout: float = Field(0.0, ge=0)
+    vol_anim: list[dict] = []              # keyframe-uri de volum: [{t (sursă), v (dB), ease}]
+
+    @property
+    def look(self) -> Xform | None:
+        """Transformarea cu tot cu fade-urile din colțuri."""
+        return faded(self.xf, self.vin, self.vout, self.src_in, self.src_out, self.speed)
+
+    @model_validator(mode="after")
+    def _vol(self):
+        from .nodes import clean_anim
+
+        self.vol_anim = clean_anim("volume", {"db": self.vol_anim}).get("db", [])
+        return self
 
     def ramp(self) -> tuple[float, float, float] | None:
         """(viteza la src_in, viteza la src_out, durata sursă) pentru un speed ramp lin; None la viteză constantă.
@@ -393,6 +461,45 @@ class TextOverlay(BaseModel):
     color: Hex | None = None               # #RRGGBB; implicit culoarea stilului
     anim: Literal["none", "fade", "pop", "slide_up", "slide_left", "wipe"] = "none"
     anim_dur: float = 0.4
+    # titlu din Inspector (vedit/titles.py): cu `style`, textul se desenează din parametrii ăștia, nu din cei de sus
+    id: str = Field(default_factory=lambda: "t" + uuid4().hex[:6])
+    name: str = "Text"
+    style: dict[str, float | str] | None = None
+    keys: dict[str, list[dict]] = {}       # parametru -> [{t (secunde de la începutul titlului), v, ease}]
+    track: int | None = Field(None, ge=2, le=40)   # pista video; None = Video 3
+    vin: float = Field(0.0, ge=0)          # fade-ul imaginii, tras din colțurile de pe timeline (secunde de montaj)
+    vout: float = Field(0.0, ge=0)
+
+    def moving(self) -> dict[str, list[dict]]:
+        """Keyframe-urile cu tot cu fade-urile din colțuri."""
+        x = faded(Xform.model_construct(params={"opacity": (self.style or {}).get("opacity", 1)}, anim={k: v for k, v in self.keys.items() if k == "opacity"}, off=[]),
+                  self.vin, self.vout, 0.0, self.end - self.start)
+        return {**self.keys, **x.anim}
+
+    @model_validator(mode="after")
+    def _style(self):
+        from .nodes import clean_anim, clean_params
+
+        if self.style is not None:
+            self.style = clean_params("text", {k: v for k, v in self.style.items() if k != "text"})
+            self.keys = clean_anim("text", self.keys)
+        return self
+
+
+class Marker(BaseModel):
+    id: str = Field(default_factory=lambda: "m" + uuid4().hex[:6])
+    t: float
+    color: Hex = "#0A84FF"
+    name: str = ""
+
+
+class Photo(BaseModel):
+    """O poză din pagina Photo: fișierul rămâne unde e, aici stau decupajul și culoarea."""
+    id: str = Field(default_factory=lambda: "p" + uuid4().hex[:6])
+    file: str
+    aspect: str = "Original"
+    crop: Crop = Field(default_factory=Crop)
+    nodes: NodeGraph | None = None
 
 
 class Music(BaseModel):
@@ -419,8 +526,43 @@ class Narration(BaseModel):
     volume_db: float = 0.0
 
 
+class AudioClip(BaseModel):
+    """Un clip de sunet pe o pistă audio liberă: tras din Media Pool sau desprins de clipul lui de pe V1."""
+    id: str
+    asset: str
+    src_in: float
+    start: float
+    duration: float                        # secunde de montaj
+    speed: float = Field(1.0, ge=0.25, le=4)
+    volume_db: float = 0.0
+    vol_anim: list[dict] = []
+    pan: float = Field(0.0, ge=-1, le=1)
+    fade_in: float = Field(0.0, ge=0)
+    fade_out: float = Field(0.0, ge=0)
+    off: bool = False
+    track: int = Field(5, ge=5, le=60)     # 5, 6...: A1-A4 sunt clipurile, muzica, voice-over-ul și efectele
+
+    @property
+    def end(self) -> float:
+        return self.start + self.duration
+
+    @property
+    def body(self) -> float:
+        return self.duration
+
+    @property
+    def src_out(self) -> float:
+        return self.src_in + self.duration * self.speed
+
+    def src_at(self, d: float) -> float:
+        return self.src_in + d * self.speed
+
+    def tl_at(self, s: float, k: float) -> float:
+        return s + (k - self.src_in) / self.speed
+
+
 class BRoll(BaseModel):
-    """Pista V2: footage peste montajul principal. Sunetul rămâne cel de pe V1 (vocea continuă)."""
+    """Pistele video de peste V1 (V2, V3...): footage peste montajul principal. Sunetul rămâne cel de pe V1 (vocea continuă)."""
     id: str
     asset: str
     src_in: float
@@ -431,7 +573,25 @@ class BRoll(BaseModel):
     pip_scale: float = 0.38
     frame: Literal["", "rounded", "phone", "laptop"] = ""  # rama ferestrei (vedit/layouts.py); intră cu o alunecare
     crop: Crop = Field(default_factory=Crop)
+    xf: Xform | None = None    # Transform / Cropping / Composite din Inspector
+    ofx: list[Node] = []       # efectele din Effects Library
+    blend: Literal["normal", "screen", "multiply", "overlay", "addition", "lighten", "darken", "difference", "softlight"] = "normal"
+    off: bool = False          # dezactivat (D)
     chroma: Hex | None = None  # #RRGGBB: fundalul de scos (green screen); se vede montajul de dedesubt
+    nodes: NodeGraph | None = None   # culoarea: a unui Adjustment Clip sau a unui clip urcat de pe V1
+    track: int = Field(2, ge=2, le=40)     # pista video: cele de mai sus stau peste cele de dedesubt
+    vin: float = Field(0.0, ge=0)          # fade-ul imaginii, tras din colțurile de pe timeline (secunde de montaj)
+    vout: float = Field(0.0, ge=0)
+
+    @property
+    def look(self) -> Xform | None:
+        """Transformarea cu tot cu fade-urile din colțuri."""
+        return faded(self.xf, self.vin, self.vout, self.src_in, self.src_in + self.duration)
+
+    @property
+    def adjust(self) -> bool:
+        """Adjustment Clip: fără fișier; efectele, culoarea și transformarea lui se aplică pe tot ce e dedesubt."""
+        return not self.asset
 
     @property
     def end(self) -> float:
@@ -514,7 +674,8 @@ class Timeline(BaseModel):
     loudness_lufs: float = -14.0  # -14 pt TikTok/YT/IG
     grades: dict[str, Grade] = {}  # asset -> grading
     inputs: dict[str, str] = {}    # asset -> LUT de intrare (.cube în <proiect>/luts): material log -> Rec.709
-    broll: list[BRoll] = []        # pista V2
+    broll: list[BRoll] = []        # pistele V2, V3...
+    audio: list[AudioClip] = []    # clipurile de sunet de pe pistele libere
     overlays: list[Overlay] = []   # overlay-uri de editor (light leak, film burn, grain...), peste V1 + V2
     audio_fx: dict[str, dict] = {}  # asset -> {"preset", "noise_db"} curățare audio (vezi vedit.audiofx)
     brand: Brand = Field(default_factory=Brand)
@@ -533,7 +694,64 @@ class Timeline(BaseModel):
     face_masks: dict[str, str] = {}  # asset -> masca fețelor de ascuns (video gri, privacy.py), Clip.privacy
     skin_masks: dict[str, str] = {}  # asset -> masca tuturor fețelor, pentru Clip.retouch
     chapters: list[Chapter] = []   # capitole YouTube (descriere) și, opțional, title_card la fiecare
+    markers: list[Marker] = []
+    photos: list[Photo] = []       # pagina Photo; nu intră în montaj
+    # butoanele pistelor și mixerul: "A1" (clipuri), "A2" (muzică), "A3" (voice-over), "FX" (efecte sonore), "V1", "V2",
+    # "TXT", "BUS" -> {"mute", "solo", "off", "lock": bool, "db": float}
+    mix: dict[str, dict[str, bool | int | float]] = {}
     tracks: dict[str, dict] = {}   # urmăriri de obiect (track_point): id -> {"at", "path": [[t, x, y]]} în cadrul final
+
+    def gain(self, track: str) -> float | None:
+        """Volumul pistei (dB) din mixer; None = mută (sau alta e pe solo)."""
+        m = self.mix.get(track, {})
+        solo = any(v.get("solo") for v in self.mix.values())
+        if m.get("mute") or (solo and not m.get("solo")):
+            return None
+        return min(max(float(m.get("db", 0.0)), -100.0), 24.0)
+
+    # ---------- piste ----------
+    def level(self, x) -> int:
+        """Pista video pe care stă un element de peste V1; grafica stă mereu deasupra B-roll-ului."""
+        if isinstance(x, BRoll):
+            return x.track
+        if isinstance(x, TextOverlay):
+            return x.track or 3
+        return max([3, *(b.track + 1 for b in self.broll if b.track > 2)])
+
+    def top(self) -> int:
+        return max([3, *(self.level(x) for x in (*self.broll, *self.texts, *self.graphics, *self.motion))])
+
+    def stack(self) -> list[BRoll]:
+        """Clipurile de peste V1 care se văd, de jos în sus; pe aceeași pistă, Adjustment Clip-ul vine ultimul."""
+        return sorted((b for b in self.broll if not b.off and self.shown(f"V{b.track}")), key=lambda b: (b.track, b.adjust, b.start))
+
+    def under(self) -> dict[int, list[TextOverlay]]:
+        """Titlurile acoperite de un clip de pe o pistă mai de sus: pista -> titlurile ei. Restul stau peste tot."""
+        out: dict[int, list[TextOverlay]] = {}
+        rows = self.stack()
+        for x in self.texts:
+            n = self.level(x)
+            if self.shown(f"V{n}") and any(b.track > n and b.start < x.end and x.start < b.end for b in rows):
+                out.setdefault(n, []).append(x)
+        return out
+
+    def seen(self) -> "Timeline":
+        """Montajul fără pistele stinse și clipurile dezactivate de peste V1."""
+        if all(self.shown(f"V{n}") for n in range(2, self.top() + 1)) and self.shown("TXT") and not any(b.off for b in self.broll):
+            return self
+        on = lambda rows: [x for x in rows if self.shown(f"V{self.level(x)}")]  # noqa: E731
+        return self.model_copy(update={"broll": self.stack(), "texts": on(self.texts), "graphics": on(self.graphics), "motion": on(self.motion),
+                                       "captions": self.captions if self.shown("TXT") else []})
+
+    def sounds(self) -> list[tuple[str, str, str]]:
+        """Pistele de sunet, de sus în jos: (numele din `mix`, eticheta, numele). Cele goale nu apar, în afară de A1."""
+        free = sorted({x.track for x in self.audio})
+        rows = [("A1", "Audio 1"), *((f"A{n}", f"Audio {k}") for k, n in enumerate(free, 2)), *([("A3", "Voice Over")] if self.narration else []),
+                *([("A2", "Music")] if self.music else []), *([("FX", "Sound FX")] if self.sfx else [])]
+        return [(k, f"A{j}", name) for j, (k, name) in enumerate(rows, 1)]
+
+    def shown(self, track: str) -> bool:
+        return not self.mix.get(track, {}).get("off")
 
     def angle_time(self, clip: Clip, angle: str, t_src: float) -> float:
         """Momentul `t_src` din clip.asset, exprimat în timpul lui `angle` (multicam)."""
@@ -624,7 +842,13 @@ class Timeline(BaseModel):
         for b in sorted(self.broll, key=lambda b: b.start):
             pip = f" pip-{b.pip_pos}" if b.mode == "pip" else ""
             key = f" chroma={b.chroma}" if b.chroma else ""
-            rows.append(f"V2 {b.id} @{b.start:.2f}-{b.end:.2f} {b.asset}[{b.src_in:.2f}-{b.src_in + b.duration:.2f}]{pip}{key}")
+            if b.adjust:
+                fx = ", ".join([n.type for n in b.ofx] + ["culoare"] * bool(b.nodes) + ["transform"] * bool(b.xf))
+                rows.append(f"V{b.track} {b.id} @{b.start:.2f}-{b.end:.2f} ADJUSTMENT (peste tot ce e dedesubt: {fx or 'gol'})")
+                continue
+            rows.append(f"V{b.track} {b.id} @{b.start:.2f}-{b.end:.2f} {b.asset}[{b.src_in:.2f}-{b.src_in + b.duration:.2f}]{pip}{key}")
+        for x in sorted(self.audio, key=lambda x: x.start):
+            rows.append(f"SUNET {x.id} @{x.start:.2f}-{x.end:.2f} {x.asset}[{x.src_in:.2f}-{x.src_out:.2f}] pista {x.track} vol={x.volume_db:+g}dB")
         for g in sorted(self.graphics, key=lambda g: g.start):
             label = g.text or ", ".join(g.items) or (f"{g.prefix}{g.value_from:g}→{g.value_to:g}{g.suffix}"
                                                      if g.kind == "counter" else "")
@@ -817,8 +1041,9 @@ def ripple(old: Timeline, new: Timeline) -> None:
         out = []
         for b in old.broll:
             r = span(b.start, b.end, 0.3)
+            # un clip inserat sub el nu-l lungește: n-ar avea de unde lua imagini (Adjustment Clip-ul n-are sursă)
             if r:  # sursa B-roll-ului avansează cu cât s-a tăiat din începutul lui
-                out.append(b.model_copy(update={"start": round(r[0][1], 3), "duration": round(r[1][1] - r[0][1], 3),
+                out.append(b.model_copy(update={"start": round(r[0][1], 3), "duration": round(r[1][1] - r[0][1] if b.adjust else min(r[1][1] - r[0][1], b.duration), 3),
                                                 "src_in": round(b.src_in + r[0][0] - b.start, 3)}))
             elif (x := _scan(old, new, b.start, b.end, True)) and (y := _scan(old, new, b.start, b.end, False)) and y[1] < x[1]:
                 # clipurile de dedesubt și-au schimbat ordinea: B-roll-ul rămâne peste cadrul de la care începea
@@ -826,12 +1051,21 @@ def ripple(old: Timeline, new: Timeline) -> None:
                 if room >= 0.3:
                     out.append(b.model_copy(update={"start": round(x[1], 3), "duration": round(min(b.duration, room), 3)}))
         new.broll = out
+    if new.audio == old.audio:
+        out = []
+        for b in old.audio:
+            r = span(b.start, b.end)
+            if r:
+                out.append(b.model_copy(update={"start": round(r[0][1], 3), "duration": round(min(r[1][1] - r[0][1], b.duration), 3), "src_in": round(b.src_in + (r[0][0] - b.start) * b.speed, 3)}))
+        new.audio = out
     if new.overlays == old.overlays:
         new.overlays = [o.model_copy(update={"start": round(r[0][1], 3), "duration": round(r[1][1] - r[0][1], 3)})
                         for o in old.overlays if (r := span(o.start, o.end, 0.2))]
     if new.sfx == old.sfx:
         new.sfx = [x.model_copy(update={"at": round(m, 3)}) for x in old.sfx
                    if (m := _map(old, new, x.at)) is not None]
+    if new.markers == old.markers:
+        new.markers = [x.model_copy(update={"t": round(m, 3)}) for x in old.markers if (m := _map(old, new, x.t)) is not None]
     if new.chapters == old.chapters and old.chapters:
         out = [old.chapters[0]]
         for c in old.chapters[1:]:

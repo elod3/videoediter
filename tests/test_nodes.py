@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from vedit.nodes import CATALOG
+from vedit.nodes import CATALOG, HIDDEN
 from vedit.probe import probe
 from vedit.project import Project
 from vedit.style import grab_frame
@@ -45,7 +45,7 @@ def test_every_node_type_renders(vhome, talking_video):
     p.add_asset(talking_video)
     p.add_clip("a0", 0, 1)
     nodes, edges, prev = [], [], "in"
-    for k, kind in enumerate(t for t in CATALOG if t not in ("in", "out", "merge", "window", "solid", "media")):
+    for k, kind in enumerate(t for t in CATALOG if t not in ("in", "out", "merge", "window", "solid", "media", *HIDDEN)):
         nodes.append({"id": f"n{k}", "type": kind})
         edges.append((prev, f"n{k}", "in"))
         prev = f"n{k}"

@@ -209,7 +209,7 @@ def check(tl: Timeline, transcripts: dict, beat: bool = False, envs: dict | None
     # tăietura dublă: B-roll-ul începe / se termină la câteva cadre de o tăietură de pe V1
     cuts = starts[1:]
     for b in tl.broll:
-        if b.mode != "full":
+        if b.mode != "full" or b.adjust:
             continue
         for edge, name in ((b.start, "începe"), (b.end, "se termină")):
             near = [t for t in cuts if DOUBLE[0] < abs(t - edge) < DOUBLE[1]]
@@ -245,7 +245,7 @@ def check(tl: Timeline, transcripts: dict, beat: bool = False, envs: dict | None
         elif cv < CV_FLAT and len(lens) >= 6:
             out.append(Issue("P2", None, f"toate cadrele au cam aceeași lungime (variație {cv:.2f}; reels măsurate: 0,57)",
                              "lasă lungimea să urmeze conținutul: ideea grea respiră, enumerarea se strânge"))
-    covered = sum(1 for t in cuts if any(b.mode == "full" and b.start + 0.25 <= t <= b.end - 0.25 for b in tl.broll))
+    covered = sum(1 for t in cuts if any(b.mode == "full" and not b.adjust and b.start + 0.25 <= t <= b.end - 0.25 for b in tl.broll))
     if cuts:
         stats["tăieturi sub B-roll"] = f"{covered}/{len(cuts)}"
     if heard == 0 and not beat:

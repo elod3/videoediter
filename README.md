@@ -5,6 +5,11 @@
 > **Toate funcțiile:** [docs/FUNCTII.md](docs/FUNCTII.md).
 > **Postare pe conturile clienților:** [docs/PUBLICARE.md](docs/PUBLICARE.md).
 
+## Aplicația de montaj (Mac, Windows, Linux)
+
+Se descarcă din Releases și nu cere Python sau ffmpeg. Panoul Agent folosește chiar aplicația. Dacă lucrezi și cu
+Claude Code din terminal, apasă o dată Help > Connect Claude Code, ca amândoi să meargă pe aceeași versiune.
+
 ## Ai primit vedit? Începe aici (Mac sau Linux)
 
 1. Instalează Claude Code: în Terminal, `curl -fsSL https://claude.ai/install.sh | bash`, apoi `claude`
@@ -267,9 +272,12 @@ pip install -e '.[app]'
 vedit-app                # sau: vedit-app numele-proiectului
 ```
 
-Paginile Edit, Color și Deliver, cu aranjarea și scurtăturile din DaVinci Resolve. Lucrează pe aceleași proiecte ca
+Paginile Media, Photo, Cut, Edit, Fusion, Color, Fairlight și Deliver, cu aranjarea și scurtăturile din DaVinci Resolve. Lucrează pe aceleași proiecte ca
 agentul: ce schimbă unul vede și celălalt. Fișierele se trag din folder direct pe timeline sau în Media Pool; dublu-clic
-le deschide în Source, unde pui In și Out (I, O) și tragi doar bucata aleasă. Iconițele stinse sunt ce nu există încă.
+le deschide în Source, unde pui In și Out (I, O) și tragi doar bucata aleasă. Titlurile, tranzițiile și efectele se trag
+pe timeline din panoul Effects și se reglează în Inspector; rombul de lângă o valoare pune un keyframe.
+Un clip tras deasupra ultimei piste (sau un sunet sub ultima) își face pistă nouă; fade-ul se trage din colțurile clipului.
+Iconițele stinse sunt ce nu există încă.
 Pentru Mac și Windows, workflow-ul `app` din GitHub Actions scoate arhive
 gata de pornit. Nu sunt semnate: pe Mac, prima dată, System Settings → Privacy & Security → Open Anyway; pe Windows,
 More info → Run anyway.

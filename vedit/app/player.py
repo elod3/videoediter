@@ -46,7 +46,7 @@ class Player(QObject):
         super().__init__(parent)
         self.p, self.lib = project, lib
         self.t, self.playing, self.speed = 0.0, False, 1.0
-        self.loop = False
+        self.loop, self.volume, self.from_ = False, 1.0, 0.0
         self.refresh_timeline()
         self.muted = bool(os.environ.get("VEDIT_APP_MUTE"))
         self.sink = self.feed = None
@@ -76,7 +76,7 @@ class Player(QObject):
             if t is None:
                 continue
             try:
-                f = comp.frame(self.tl, self.starts, t)
+                f = comp.frame(self.tl, self.starts, t, wait=not self.playing)
             except Exception as e:  # noqa: BLE001 - un cadru stricat nu oprește redarea
                 self.trouble.emit(f"cadrul de la {t:.2f} s: {e}")
                 continue
@@ -86,8 +86,13 @@ class Player(QObject):
                 except RuntimeError:      # fereastra s-a închis cât se compunea cadrul
                     return
 
+    @property
+    def shown(self) -> float:
+        """Momentul cadrului de pe ecran: la capăt playhead-ul stă pe marginea ultimului clip, iar imaginea e ultimul cadru."""
+        return min(self.t, max(self.dur - 1 / self.tl.fps, 0))
+
     def request(self):
-        self._ask = self.t
+        self._ask = self.shown
         self._want.set()
 
     def close(self):
@@ -98,7 +103,7 @@ class Player(QObject):
 
     # ---------- transport ----------
     def seek(self, t: float):
-        t = min(max(t, 0.0), max(self.dur - 1 / self.tl.fps, 0))
+        t = min(max(t, 0.0), self.dur)
         again = self.playing
         if again:
             self.pause()
@@ -125,6 +130,7 @@ class Player(QObject):
             self.t = 0.0
         self.speed, self.playing = speed, True
         self._base, self._wall = self.t, time.perf_counter()
+        self.from_ = self.t
         if speed == 1 and not self.muted:
             self._sound()
         self.timer.start()
@@ -145,7 +151,13 @@ class Player(QObject):
         self.feed.open(QIODevice.OpenModeFlag.ReadOnly)
         self.sink = QAudioSink(dev, fmt, self)
         self.sink.setBufferSize(RATE * 4 // 5)
+        self.sink.setVolume(self.volume)
         self.sink.start(self.feed)
+
+    def set_volume(self, v: float):
+        self.volume = v
+        if self.sink:
+            self.sink.setVolume(v)
 
     def pause(self):
         if not self.playing:

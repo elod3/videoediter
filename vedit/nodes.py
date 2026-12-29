@@ -18,10 +18,11 @@ import math
 import re
 from typing import Callable
 
-from . import grade
+from . import fx3d, grade, titles, xform
 
 MAX_NODES = 48
 MAX_KEYS = 64
+MAX_TRACK = 900            # pe nodurile de culoare: Tracker-ul pune câte o cheie la câteva cadre
 
 # tip -> descriere. `inputs`: porturile de intrare (în ordine); `mask`: ieșirea e o mască (gri).
 # Parametri: {"min", "max", "def"} numeric (+ "anim": se poate anima), {"enum": [...], "def"},
@@ -84,6 +85,54 @@ CATALOG: dict[str, dict] = {
     "pixelate": {"label": "Pixelare", "cat": "stil", "inputs": ["in"], "params": {
         "size": {"min": 0.2, "max": 10, "def": 2, "label": "pixel (% din cadru)"},
     }},
+    "dblur": {"label": "Blur direcțional", "cat": "detaliu", "inputs": ["in"], "params": {
+        "angle": {"min": 0, "max": 360, "def": 0, "label": "unghi (°)"},
+        "size": {"min": 0, "max": 10, "def": 2, "label": "lungime (% din cadru)"},
+    }},
+    "boxblur": {"label": "Blur pătrat", "cat": "detaliu", "inputs": ["in"], "params": {
+        "w": {"min": 0, "max": 10, "def": 1.5, "label": "orizontal (% din cadru)"},
+        "h": {"min": 0, "max": 10, "def": 1.5, "label": "vertical (% din cadru)"},
+    }},
+    "denoise": {"label": "Reducere de zgomot", "cat": "detaliu", "inputs": ["in"], "params": {
+        "spatial": {"min": 0, "max": 20, "def": 4, "label": "spațial"},
+        "temporal": {"min": 0, "max": 20, "def": 6, "label": "în timp"},
+    }},
+    "tint": {"label": "Tentă", "cat": "stil", "inputs": ["in"], "params": {
+        "color": {"color": True, "def": "#C98A4B", "label": "culoare"},
+        "amount": {"min": 0, "max": 1, "def": 1, "label": "cât"},
+    }},
+    "emboss": {"label": "Relief", "cat": "stil", "inputs": ["in"], "params": {}},
+    "posterize": {"label": "Posterizare", "cat": "stil", "inputs": ["in"], "params": {
+        "levels": {"min": 2, "max": 32, "def": 6, "label": "trepte"},
+    }},
+    "scanlines": {"label": "Linii de ecran", "cat": "stil", "inputs": ["in"], "params": {
+        "gap": {"min": 0.2, "max": 5, "def": 0.6, "label": "distanța (% din cadru)"},
+        "amount": {"min": 0, "max": 1, "def": 0.35, "label": "intensitate"},
+    }},
+    "glitch": {"label": "Glitch digital", "cat": "stil", "inputs": ["in"], "params": {
+        "amount": {"min": 0, "max": 6, "def": 1.2, "label": "decalaj (% din cadru)"},
+        "every": {"min": 0.1, "max": 5, "def": 0.6, "label": "la câte secunde"},
+        "noise": {"min": 0, "max": 60, "def": 24, "label": "zgomot"},
+    }},
+    "shake": {"label": "Tremur de cameră", "cat": "transformare", "inputs": ["in"], "params": {
+        "amount": {"min": 0, "max": 10, "def": 2.4, "label": "amplitudine (% din cadru)"},
+        "speed": {"min": 0.1, "max": 5, "def": 1, "label": "viteză"},
+    }},
+    "lens": {"label": "Distorsiune de lentilă", "cat": "transformare", "inputs": ["in"], "params": {
+        "k1": {"min": -1, "max": 1, "def": -0.15, "label": "distorsiune"},
+        "k2": {"min": -1, "max": 1, "def": 0, "label": "margini"},
+    }},
+    "blanking": {"label": "Benzi negre", "cat": "stil", "inputs": ["in"], "params": {
+        "ratio": {"min": 0.4, "max": 3, "def": 2.39, "label": "raport"},
+        "color": {"color": True, "def": "#000000", "label": "culoare"},
+    }},
+    "border": {"label": "Chenar", "cat": "stil", "inputs": ["in"], "params": {
+        "size": {"min": 0.1, "max": 20, "def": 1.5, "label": "grosime (% din cadru)"},
+        "color": {"color": True, "def": "#FFFFFF", "label": "culoare"},
+    }},
+    "text": {"label": "Text+", "cat": "compoziție", "inputs": ["in"], "params": titles.PARAMS},
+    "particles": {"label": "Particule", "cat": "compoziție", "inputs": ["in"], "params": fx3d.PARTICLES},
+    "shape3d": {"label": "Text și forme 3D", "cat": "compoziție", "inputs": ["in"], "params": fx3d.SHAPE},
     "edges": {"label": "Contururi", "cat": "stil", "inputs": ["in"], "params": {}},
     "invert": {"label": "Negativ", "cat": "stil", "inputs": ["in"], "params": {}},
     "mirror": {"label": "Oglindă", "cat": "stil", "inputs": ["in"], "params": {
@@ -130,6 +179,10 @@ CATALOG: dict[str, dict] = {
     }},
 }
 
+HIDDEN = ("xform", "volume")             # nu sunt noduri de pus în graf: doar își validează parametrii prin catalog
+CATALOG["xform"] = {"label": "Transform", "cat": "intern", "inputs": ["in"], "params": xform.PARAMS}
+CATALOG["volume"] = {"label": "Volum", "cat": "intern", "inputs": ["in"], "params": {
+    "db": {"min": -100, "max": 24, "def": 0, "label": "Volume", "anim": True}}}
 SOURCES = ("window", "solid", "media")  # noduri fără intrare: primesc o copie din „in” (timp, dimensiune)
 EASES = ("smooth", "linear", "hold")
 _ID = re.compile(r"[A-Za-z0-9_]{1,24}")
@@ -146,12 +199,18 @@ def clean_params(kind: str, params: dict) -> dict:
         if k not in spec:
             continue
         s = spec[k]
-        if "enum" in s:
+        if s.get("text"):
+            out[k] = str(v)[:titles.MAX_TEXT]
+        elif s.get("font"):
+            out[k] = titles.clean_font(v)
+        elif "enum" in s:
             if v not in s["enum"]:
                 raise ValueError(f"nodul {kind}: {k} trebuie să fie unul din {', '.join(s['enum'])}")
             out[k] = v
         elif s.get("curve"):
             out[k] = grade.clean_curve(v)
+        elif s.get("pins"):
+            out[k] = grade.clean_pins(v)
         elif s.get("color"):
             if not isinstance(v, str) or not _HEX.fullmatch(v):
                 raise ValueError(f"nodul {kind}: {k} trebuie să fie o culoare #RRGGBB")
@@ -183,8 +242,9 @@ def clean_anim(kind: str, anim: dict) -> dict:
             raise ValueError(f"nodul {kind}: parametrul „{k}” nu se poate anima")
         if not isinstance(keys, list) or not keys:
             continue
-        if len(keys) > MAX_KEYS:
-            raise ValueError(f"cel mult {MAX_KEYS} de keyframe-uri pe un parametru")
+        most = MAX_TRACK if kind == "grade" else MAX_KEYS
+        if len(keys) > most:
+            raise ValueError(f"cel mult {most} de keyframe-uri pe un parametru")
         rows = {}
         for key in keys:
             t, v, ease = key["t"], key["v"], key.get("ease", "smooth")
@@ -208,8 +268,8 @@ def check_graph(nodes: list, edges: list) -> None:
             raise ValueError(f"id de nod invalid: {n.id!r}")
         if n.id in ids:
             raise ValueError(f"id de nod dublat: {n.id}")
-        if n.type not in CATALOG:
-            raise ValueError(f"tip de nod necunoscut: {n.type}. Există: {', '.join(CATALOG)}")
+        if n.type not in CATALOG or n.type in HIDDEN:
+            raise ValueError(f"tip de nod necunoscut: {n.type}. Există: {', '.join(k for k in CATALOG if k not in HIDDEN)}")
         ids[n.id] = n.type
     for kind in ("in", "out"):
         if sum(1 for t in ids.values() if t == kind) != 1:
@@ -244,11 +304,20 @@ def check_graph(nodes: list, edges: list) -> None:
         visit(i)
 
 
+def serial(nodes: list):
+    """Graful care trece prin noduri pe rând: efectele puse pe clip din pagina Edit."""
+    from .timeline import Edge, Node, NodeGraph
+
+    ids = ["in", *(n.id for n in nodes), "out"]
+    return NodeGraph(nodes=[Node(id="in", type="in"), *nodes, Node(id="out", type="out")],
+                     edges=[Edge(src=a, dst=b) for a, b in zip(ids, ids[1:])])
+
+
 def media_assets(graph) -> set[str]:
-    """Fișierele din proiect folosite de nodurile „media” (pentru verificarea referințelor)."""
+    """Fișierele din proiect folosite de noduri: „media” și textura din „shape3d” (pentru verificarea referințelor)."""
     if graph is None:
         return set()
-    return {n.params["asset"] for n in graph.nodes if n.type == "media" and n.params.get("asset")}
+    return {n.params["asset"] for n in graph.nodes if n.type in ("media", "shape3d") and n.params.get("asset")}
 
 
 def _num(x: float) -> str:
@@ -293,10 +362,10 @@ def curve_expr(keys: list[tuple[float, float, str]], var: str = "t") -> str:
 
 class _Ctx:
     def __init__(self, prefix: str, W: int, H: int, fps: float, src0: float, rate: float,
-                 media: Callable[[str, float], str] | None):
+                 media: Callable[[str, float], str] | None, dur: float = 10.0):
         self.p, self.W, self.H, self.fps = prefix, W, H, fps
         self.short = min(W, H)
-        self.src0, self.rate, self.media = src0, max(rate, 1e-6), media
+        self.src0, self.rate, self.media, self.dur = src0, max(rate, 1e-6), media, dur
         self.chains: list[str] = []
         self.n = 0
 
@@ -382,8 +451,11 @@ def _node(cx: _Ctx, kind: str, params: dict, anim: dict, ins: dict[str, str], ou
             return
         for k, st in enumerate(stages):
             nxt = out if k == len(stages) - 1 else cx.tmp()
-            cx.chains += grade.ff_stage(st, f"{out}g{k}", i, nxt, W, H)
+            cx.chains += grade.ff_stage(st, f"{out}g{k}", i, nxt, W, H, fps=cx.fps, src0=cx.src0, rate=cx.rate)
             i = nxt
+        return
+    if kind in ("particles", "shape3d"):
+        cx.chains += fx3d.ff(kind, params, anim, i, out, W, H, cx.fps, cx.src0, cx.rate, cx.dur)
         return
     if kind == "color":
         parts = []
@@ -454,6 +526,53 @@ def _node(cx: _Ctx, kind: str, params: dict, anim: dict, ins: dict[str, str], ou
     elif kind == "pixelate":
         n = max(2, round(short * get("size") / 100))
         simple = f"scale={max(2, W // n)}:{max(2, H // n)}:flags=area,scale={W}:{H}:flags=neighbor"
+    elif kind == "dblur":
+        simple = f"dblur=angle={_num(get('angle'))}:radius={_num(max(0.0, short * get('size') / 100))}"
+    elif kind == "boxblur":
+        simple = f"avgblur=sizeX={max(1, round(short * get('w') / 100))}:sizeY={max(1, round(short * get('h') / 100))}"
+    elif kind == "denoise":
+        simple = f"hqdn3d={_num(get('spatial'))}:{_num(get('spatial') * .75)}:{_num(get('temporal'))}:{_num(get('temporal') * .75)}"
+    elif kind == "tint":                                   # luma rămâne, culoarea vine din tentă
+        r, g, b = (int(get("color").lstrip("#")[j:j + 2], 16) / 255 for j in (0, 2, 4))
+        a, y = get("amount"), max(.2126 * r + .7152 * g + .0722 * b, .05)
+        rows = []
+        for ch, c, own in (("r", r, 0), ("g", g, 1), ("b", b, 2)):
+            for j, (src_ch, w) in enumerate((("r", .2126), ("g", .7152), ("b", .0722))):
+                rows.append(f"{ch}{src_ch}={_num(min(2, max(-2, a * c / y * w + (1 - a) * (j == own))))}")
+        simple = "format=gbrp,colorchannelmixer=" + ":".join(rows)
+    elif kind == "emboss":
+        simple = "format=gbrp,convolution='-2 -1 0 -1 1 1 0 1 2:-2 -1 0 -1 1 1 0 1 2:-2 -1 0 -1 1 1 0 1 2'"
+    elif kind == "posterize":
+        n = round(get("levels")) - 1
+        v = f"'round(val/maxval*{n})/{n}*maxval'"
+        simple = f"format=gbrp,lutrgb=r={v}:g={v}:b={v}"
+    elif kind == "scanlines":
+        n = max(2, round(short * get("gap") / 100))
+        simple = f"drawgrid=w=iw+100:h={n}:t={max(1, n // 2)}:color=black@{_num(get('amount'))}"
+    elif kind == "glitch":
+        px, ev = max(1, round(short * get("amount") / 100)), _num(get("every"))
+        on = f"enable='lt(mod(t,{ev}),{_num(get('every') * .2)})'"
+        simple = f"rgbashift=rh={-px}:bh={px}:{on},noise=alls={round(get('noise'))}:allf=t:{on}"
+    elif kind == "shake":
+        d, v = short * get("amount") / 100, get("speed")
+        sw, sh = 2 * math.ceil(W / 2 + d), 2 * math.ceil(H / 2 + d)
+        simple = (f"scale={sw}:{sh},crop={W}:{H}:x='{(sw - W) / 2:g}+{.8 * (sw - W) / 2:g}*sin(t*{_num(23 * v)})':"
+                  f"y='{(sh - H) / 2:g}+{.8 * (sh - H) / 2:g}*sin(t*{_num(19 * v)}+1)'")
+    elif kind == "lens":
+        simple = f"lenscorrection=k1={_num(get('k1'))}:k2={_num(get('k2'))}:i=bilinear"
+    elif kind == "blanking":
+        r, col = get("ratio"), _rgb(get("color"))
+        if r >= W / H:
+            n = max(0, round((H - W / r) / 2))
+            boxes = [(0, 0, W, n), (0, H - n, W, n)]
+        else:
+            n = max(0, round((W - H * r) / 2))
+            boxes = [(0, 0, n, H), (W - n, 0, n, H)]
+        simple = ",".join(f"drawbox={x}:{y}:{w}:{h}:{col}:t=fill" for x, y, w, h in boxes) if n else "null"
+    elif kind == "border":
+        simple = f"drawbox=0:0:iw:ih:{_rgb(get('color'))}:t={max(1, round(short * get('size') / 100))}"
+    elif kind == "text":
+        simple = titles.ff_filter({k: get(k) for k in CATALOG[kind]["params"]}, get.keys, W, H, cx.fps)
     elif kind == "edges":
         simple = "edgedetect=mode=colormix:high=0.2:low=0.05"
     elif kind == "invert":
@@ -563,10 +682,12 @@ def _node(cx: _Ctx, kind: str, params: dict, anim: dict, ins: dict[str, str], ou
 
 
 def compile_graph(graph, prefix: str, W: int, H: int, fps: float = 30.0, view: str | None = None,
-                  src0: float = 0.0, rate: float = 1.0, media: Callable[[str, float], str] | None = None) -> str:
+                  src0: float = 0.0, rate: float = 1.0, media: Callable[[str, float], str] | None = None, dur: float = 10.0, end: str = "") -> str:
     """Fragmentul de filter_complex pentru graf: începe cu „,” (continuă lanțul clipului) și se termină cu un
     lanț deschis. `view`: id-ul nodului a cărui ieșire se vrea (preview pe nod), altfel nodul „out”.
     `src0`, `rate`: momentul din sursă la începutul lanțului și viteza clipului (pentru keyframe-uri).
+    `dur`: cât ține lanțul, în secunde (particulele și 3D-ul se desenează cadru cu cadru).
+    `end`: formatul de la ieșire, dacă nu e cel de video (pozele cer RGB pe 16 biți).
     `media(asset, offset) -> etichetă`: adaugă o intrare pentru nodurile „media” (None: cadru negru).
     Graf gol sau doar in → out: șir gol."""
     if graph is None:
@@ -580,6 +701,16 @@ def compile_graph(graph, prefix: str, W: int, H: int, fps: float = 30.0, view: s
     if target not in types:
         raise ValueError(f"nod inexistent: {target}")
     root = next(i for i, t in types.items() if t == "in")
+    for n in graph.nodes:                                # nodul oprit lasă imaginea să treacă (la merge: fundalul)
+        if not getattr(n, "on", True) and n.type not in ("in", "out"):
+            src = feeds.get(n.id, {}).get("in") or feeds.get(n.id, {}).get("bg")
+            if n.id == target:
+                target = src or root
+            for row in feeds.values():
+                for port in [k for k, v in row.items() if v == n.id]:
+                    row.pop(port)
+                    if src:
+                        row[port] = src
 
     # nodurile care contează: cele din care se ajunge la țintă; sursele (window, solid, media) cer o copie din „in”
     order: list[str] = []
@@ -597,6 +728,8 @@ def compile_graph(graph, prefix: str, W: int, H: int, fps: float = 30.0, view: s
         order.append(i)
 
     visit(target)
+    if root not in seen:                              # un fir tăiat: lanțul nu mai pornește de la imagine, deci nu face nimic
+        return ""
     if types[target] == "out" and feeds.get(target, {}).get("in") in (None, root):
         return ""  # nimic între intrare și ieșire
     if types[target] == "in":
@@ -615,13 +748,13 @@ def compile_graph(graph, prefix: str, W: int, H: int, fps: float = 30.0, view: s
         prev = feeds.get(i, {}).get("in")
         if types[i] != "grade":
             continue
-        own = [nodes[i].params]
+        own = [{**nodes[i].params, "_anim": a} if (a := getattr(nodes[i], "anim", None)) else nodes[i].params]
         if prev in chains and uses[prev] == 1:
             own = chains.pop(prev) + own
             feeds[i] = {**feeds[i], "in": feeds[prev]["in"]}
             order.remove(prev)
         chains[i] = own
-    cx = _Ctx(prefix, W, H, fps, src0, rate, media)
+    cx = _Ctx(prefix, W, H, fps, src0, rate, media, dur)
     labels: dict[str, list[str]] = {}
 
     def produce(i: str, label: str) -> None:
@@ -664,5 +797,5 @@ def compile_graph(graph, prefix: str, W: int, H: int, fps: float = 30.0, view: s
         for lab in rest:
             cx.chains.append(f"[{lab}]nullsink")
     body = ";".join(cx.chains)
-    end = grade.TO_YUV if "grade" in types.values() else "format=yuv420p"
+    end = end or (grade.TO_YUV if "grade" in types.values() else "format=yuv420p")
     return f",null[{head}];{body}{';' if body else ''}[{final}]{end}"

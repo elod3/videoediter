@@ -103,6 +103,14 @@ def job_message(project: str, prompt: str, allow_generation: bool) -> str:
     return f"Proiect: {project}\nAsset-uri:\n{assets}\n\n{gen}\n\nCererea utilizatorului:\n{prompt}"
 
 
+def _link(at: Path) -> None:
+    """Skill-urile, lângă agent. Windows cere drepturi speciale pentru legături: acolo se copiază."""
+    try:
+        at.symlink_to(SKILLS_DIR, target_is_directory=True)
+    except OSError:
+        shutil.copytree(SKILLS_DIR, at, dirs_exist_ok=True)
+
+
 # ---------------------------------------------------------------- Claude Code
 SYSTEM = """Ești editorul video AI al platformei vedit. Lucrezi DOAR prin tool-urile MCP `vedit`
 (mcp__vedit__*) și skill-urile disponibile. Nu ai acces la terminal și nu scrii cod.
@@ -125,6 +133,7 @@ Reguli:
 
 class ClaudeCodeRunner:
     name = "claude-code"
+    system = SYSTEM
 
     def __init__(self, binary: str | None = None, model: str | None = None, max_turns: int = 60):
         self.binary = binary or os.environ.get("VEDIT_CLAUDE_BIN", "claude")
@@ -153,9 +162,9 @@ class ClaudeCodeRunner:
         (wd / ".claude").mkdir(parents=True, exist_ok=True)
         link = wd / ".claude" / "skills"
         if not link.exists():
-            link.symlink_to(SKILLS_DIR, target_is_directory=True)
+            _link(link)
         env = agent_env(project, allow_generation)
-        cfg = {"mcpServers": {"vedit": {"command": sys.executable, "args": ["-m", "vedit.mcp_server"], "env": env}}}
+        cfg = {"mcpServers": {"vedit": {"command": sys.executable, "args": ["--mcp"] if getattr(sys, "frozen", False) else ["-m", "vedit.mcp_server"], "env": env}}}
         (wd / "mcp.json").write_text(json.dumps(cfg, indent=2))
         return wd
 
@@ -170,7 +179,7 @@ class ClaudeCodeRunner:
             manifest.write_text(json.dumps({"name": "vedit", "version": "0.1.0",
                                             "description": "Skill-uri de editare video vedit"}))
         if not (pl / "skills").exists():
-            (pl / "skills").symlink_to(SKILLS_DIR, target_is_directory=True)
+            _link(pl / "skills")
         return pl
 
     def command(self, project: str, prompt: str, session: str | None,
@@ -182,7 +191,7 @@ class ClaudeCodeRunner:
         full = job_message(project, prompt, allow_generation)
         cmd = [self.binary, "-p", full, "--output-format", "stream-json", "--verbose",
                "--mcp-config", str(wd / "mcp.json"), "--strict-mcp-config",
-               "--append-system-prompt", SYSTEM.format(project=project) + "\n" + guard.SECURITY_POLICY,
+               "--append-system-prompt", self.system.format(project=project) + "\n" + guard.SECURITY_POLICY,
                "--max-turns", str(self.max_turns),
                "--add-dir", str(pdir),
                # doar tool-urile vedit, skill-uri și citirea fișierelor DIN ACEST PROIECT

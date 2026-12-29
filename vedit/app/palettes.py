@@ -56,8 +56,9 @@ def strip(name, *cells, margins=(10, 3, 10, 3)):
 class Primaries(Palette):
     auto = Signal()
     pick = Signal(str)            # "wb", "lift" sau "gain"; "" oprește pipeta
-    keys = ("lift_", "gamma_", "gain_", "offset_", "temp", "tint", "contrast", "pivot", "boost", "shad", "high", "sat", "hue", "lummix")
-    TOP = [("temp", "Temp", 10, 1, "temp"), ("tint", "Tint", 0.25, 2, "tint"), ("contrast", "Contrast", 0.004, 3, "gray"), ("pivot", "Pivot", 0.002, 3, "dark")]
+    keys = ("lift_", "gamma_", "gain_", "offset_", "logs_", "logm_", "logh_", "log_", "md", "temp", "tint", "contrast", "pivot", "boost", "shad", "high", "sat", "hue", "lummix")
+    TOP = [("temp", "Temp", 10, 1, "temp"), ("tint", "Tint", 0.25, 2, "tint"), ("contrast", "Contrast", 0.004, 3, "gray"), ("pivot", "Pivot", 0.002, 3, "dark"), ("md", "Mid/Detail", .25, 2, "gray")]
+    LOG = [("log_lo", "Low Rng", .002, 3, "dark"), ("log_hi", "High Rng", .002, 3, "light")]
     LOW = [("boost", "Color Boost", 0.25, 2, "boost"), ("shad", "Shadows", 0.25, 2, "dark"), ("high", "Highlights", 0.25, 2, "light"),
            ("sat", "Saturation", 0.15, 2, "sat"), ("hue", "Hue", 0.1, 2, "hue"), ("lummix", "Lum Mix", 0.25, 2, "mix")]
 
@@ -71,7 +72,7 @@ class Primaries(Palette):
         self.num: dict[str, Number] = {}
         self.wb = tool("picker", "White Balance: clic pe ceva care trebuie să fie gri", 21, check=True, off="#e0e0e2")
         self.wb.toggled.connect(lambda on: self._pick("wb" if on else ""))
-        lay.addWidget(strip("row", tool("A", "Auto Color: echilibrează din cadrul curent", 23, fn=self.auto.emit), self.wb, None, *self._cells(self.TOP)))
+        lay.addWidget(strip("row", tool("A", "Auto Color: echilibrează din cadrul curent", 23, fn=self.auto.emit), self.wb, None, *self._cells(self.TOP), *self._cells(self.LOG)))
         wheels = QHBoxLayout()
         wheels.setContentsMargins(4, 4, 4, 2)
         wheels.setSpacing(0)
@@ -80,20 +81,31 @@ class Primaries(Palette):
             w.edited.connect(self.edited)
             w.point.connect(self._pick)
             wheels.addWidget(w, 1)
+        self.log = [Wheel(k) for k in ("logs", "logm", "logh")]
+        for k, w in enumerate(self.log):
+            w.edited.connect(self.edited)
+            wheels.insertWidget(k, w, 1)
         lay.addLayout(wheels, 1)
         lay.addWidget(strip("rowlow", *self._cells(self.LOW), margins=(8, 3, 8, 3)))
         g = QButtonGroup(self)
-        for i, (ic, name) in enumerate((("wheels", "Color Wheels"), ("bars", "Color Bars"))):
+        for i, (ic, name) in enumerate((("wheels", "Color Wheels"), ("bars", "Color Bars"), ("log", "Log Wheels"))):
             b = tool(ic, f"Primaries - {name}", 20, check=True, on=i == 0)
             b.clicked.connect(lambda _, i=i, n=name: self._mode(i, n))
             g.addButton(b)
             self.tools.append(b)
         self.renamed = lambda: None
+        self._mode(0, "Color Wheels")
 
     def _mode(self, i, name):
         self.title = f"Primaries - {name}"
         for w in self.wheels:
-            w.face.setCurrentIndex(i)
+            w.face.setCurrentIndex(i % 2)
+        for w in self.wheels[:3]:
+            w.setVisible(i < 2)
+        for w in (*self.log, self.num["log_lo"], self.num["log_hi"]):
+            w.setVisible(i == 2)
+        for k in ("contrast", "pivot"):
+            self.num[k].setVisible(i < 2)
         self.renamed()
 
     def _cells(self, spec):
@@ -116,7 +128,7 @@ class Primaries(Palette):
     def load(self, p):
         for k, n in self.num.items():
             n.set(float(grade.val(p, k)))
-        for w in self.wheels:
+        for w in (*self.wheels, *self.log):
             w.load(p)
 
 

@@ -13,8 +13,9 @@ from __future__ import annotations
 
 import hashlib
 import os
-import urllib.request
 from pathlib import Path
+
+from .fetch import fetch
 
 import numpy as np
 
@@ -62,7 +63,7 @@ def model_dir() -> Path:
             continue
         tmp = dst.with_suffix(".part")
         try:
-            urllib.request.urlretrieve(f"{REPO}/{rel}", tmp)
+            fetch(f"{REPO}/{rel}", tmp)
         except OSError as e:
             raise SearchError(f"nu pot descărca modelul CLIP ({e}); setează VEDIT_CLIP_DIR") from e
         if _sha(tmp) != sha:  # fișierul fixat s-a schimbat (sau descărcarea e coruptă): nu-l folosim

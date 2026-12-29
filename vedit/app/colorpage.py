@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import copy
+import time
 
 import numpy as np
 from PySide6.QtCore import QSize, Qt, QTimer, Signal
@@ -13,7 +14,9 @@ from .. import grade
 from . import nodesview as nv
 from . import theme as T
 from .icons import icon, tool
+from .keyframes import Keyframes
 from .palettes import Curves, Key, Mixer, Primaries, Qualifier, Sizing, Window, button
+from .palettes2 import HDR, TRACKS, Blur, Motion, Slice, Tracker, Warper
 from .strip import ClipStrip, MiniTimeline
 from .widgets import Scope, head, histogram, to_image
 
@@ -112,6 +115,8 @@ class ColorPage(QWidget):
     goto = Signal(str)
     exact_wanted = Signal()
     seek = Signal(float)
+    tracking = Signal(str)                 # Tracker: "fwd", "back", "both", "stop"
+    seek_src = Signal(float)               # timp din sursa clipului
     sized = Signal(str, dict)              # încadrarea clipului (paleta Sizing)
 
     def __init__(self, viewer_slot: QWidget, thumbs):
@@ -121,7 +126,11 @@ class ColorPage(QWidget):
         self.cid, self.g, self.node, self.base, self.last = None, None, None, None, None
         self.clipboard, self.stills = None, []
         self.tl = None
-        self._hist_t = 0
+        self._hist_t, self._shown_at = 0, 0.0
+        self.layers: list = []                             # [(id, graful, timpul lui)]: clipul de pe V1 și Adjustment Clip-urile de peste el
+        self._others: list = []
+        self.times: list = []
+        self.t, self.playing, self.chains, self.moving, self._baked = 0.0, False, [], False, []
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(0)
@@ -135,7 +144,7 @@ class ColorPage(QWidget):
         self.empty = QLabel("No stills created", self.gallery, objectName="faint", alignment=Qt.AlignmentFlag.AlignCenter)
         self.empty.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         size = QComboBox(objectName="flat")
-        for t, w in (("Mici", 72), ("Medii", 112), ("Mari", 176)):
+        for t, w in (("Small", 72), ("Medium", 112), ("Large", 176)):
             size.addItem(t, w)
         size.setCurrentIndex(1)
         size.currentIndexChanged.connect(lambda _: self.gallery.setIconSize(QSize(size.currentData(), size.currentData() * 3 // 4)))
@@ -143,6 +152,7 @@ class ColorPage(QWidget):
         self.nodes = nv.NodeView()
         self.nodes.selected.connect(self.select_node)
         self.nodes.action.connect(self.node_action)
+        self.nodes.wired.connect(lambda: (self.reload(), self.save()))
         arrow = tool("arrow", "Selection: alege noduri", 15, check=True, on=True)
         hand = tool("hand", "Pan: mută graful (sau trage de fundal)", 16, check=True)
         hand.toggled.connect(lambda on: setattr(self.nodes, "hand", on))
@@ -165,17 +175,22 @@ class ColorPage(QWidget):
 
         self.prim, self.mixer, self.curves, self.qual, self.win = Primaries(), Mixer(), Curves(), Qualifier(), Window()
         self.key, self.sizing = Key(), Sizing()
-        self.all = (self.prim, self.mixer, self.curves, self.qual, self.win, self.key, self.sizing)
+        self.hdr, self.slice, self.warper, self.blur, self.motion, self.tracker = HDR(), Slice(), Warper(), Blur(), Motion(), Tracker()
+        self.all = (self.prim, self.mixer, self.curves, self.qual, self.win, self.key, self.sizing, self.hdr, self.slice, self.warper, self.blur, self.motion, self.tracker)
         for w in self.all:
             w.edited.connect(self.change)
         self.prim.auto.connect(self._auto)
         self.prim.pick.connect(self._picking)
         self.qual.pick.connect(lambda on: self._picking("key" if on else ""))
+        self.warper.pick.connect(lambda on: self._picking("warp" if on else ""))
+        self.tracker.track.connect(self.tracking)
+        self.tracker.clear.connect(self._untrack)
+        self.tracker.seek.connect(self.seek_src)
         self.sizing.sized.connect(lambda d: self.cid and self.sized.emit(self.cid, d))
-        self.left = Dock([("raw", "Camera Raw", None), ("match", "Color Match", None), ("wheels", "Primaries", self.prim), ("hdr", "HDR Wheels", None),
-                          ("mixer", "RGB Mixer", self.mixer), ("motion", "Motion Effects", None)])
-        self.mid = Dock([("curves", "Curves", self.curves), ("slice", "ColorSlice", None), ("warper", "Color Warper", None), ("picker", "Qualifier", self.qual),
-                         ("window", "Window", self.win), ("tracker", "Tracker", None), ("blur", "Blur", None), ("key", "Key", self.key),
+        self.left = Dock([("raw", "Camera Raw", None), ("match", "Color Match", None), ("wheels", "Primaries", self.prim), ("hdr", "HDR Wheels", self.hdr),
+                          ("mixer", "RGB Mixer", self.mixer), ("motion", "Motion Effects", self.motion)])
+        self.mid = Dock([("curves", "Curves", self.curves), ("slice", "ColorSlice", self.slice), ("warper", "Color Warper", self.warper), ("picker", "Qualifier", self.qual),
+                         ("window", "Window", self.win), ("tracker", "Tracker", self.tracker), ("blur", "Blur", self.blur), ("key", "Key", self.key),
                          ("sizing", "Sizing", self.sizing), ("3d", "3D", None)])
         self.tabs, self.stack = self.mid.buttons, self.mid.stack
         self.stack.currentChanged.connect(self._window_overlay)
@@ -193,7 +208,9 @@ class ColorPage(QWidget):
         self.rstack, rgrp = QStackedWidget(), QButtonGroup(self)
         self.rstack.addWidget(panel(head("Scopes", kinds), self.scope))
         self.rstack.addWidget(panel(head("Info"), self.info))
-        for ic, name, k in (("keyframes", "Keyframes", None), ("scopes", "Scopes", 0), ("info", "Info", 1)):
+        self.keys = Keyframes(color=True)
+        self.rstack.addWidget(self.keys)
+        for ic, name, k in (("keyframes", "Keyframes", 2), ("scopes", "Scopes", 0), ("info", "Info", 1)):
             b = PalButton(ic, name, k is not None)
             rgrp.addButton(b)
             row.addWidget(b)
@@ -241,11 +258,12 @@ class ColorPage(QWidget):
     def load(self, tl, cid):
         """Montajul s-a schimbat (sau playhead-ul a trecut pe alt clip)."""
         self.tl = tl
-        c = next((c for c in tl.clips if c.id == cid), None)
+        c = next((c for c in [*tl.clips, *tl.broll] if c.id == cid), None)
         g = nv.graph_of(c) if c else None
-        if cid != self.cid or g != self.g:
+        if cid != self.cid or g != self.g or [(i, h) for i, h, _ in self.layers if i != cid] != self._others:
             keep = self.node if cid == self.cid else None
             self.cid, self.g = cid, g
+            self._others = [(i, h) for i, h, _ in self.layers if i != cid]
             ids = nv.chain(g) if g else []
             self.node = keep if keep in ids else next((i for i in ids[::-1] if nv.get(g, i)["type"] == "grade"), None)
             self.reload()
@@ -254,8 +272,17 @@ class ColorPage(QWidget):
         n = nv.get(self.g, self.node) if self.g and self.node else None
         return n["params"] if n and n["type"] == "grade" else {}
 
+    def anim(self) -> dict:
+        n = nv.get(self.g, self.node) if self.g and self.node else None
+        return n["anim"] if n and n["type"] == "grade" else {}
+
+    def now(self) -> dict:
+        """Parametrii nodului la playhead; keyframe-urile lor, în `_anim`."""
+        p, a = self.params(), self.anim()
+        return {**grade.at({**p, "_anim": a}, self.t), "_anim": a} if a else p
+
     def reload(self):
-        p = self.params()
+        p = self.now()
         ok = bool(self.g and self.node and nv.get(self.g, self.node)["type"] == "grade")
         for w in self.all:
             w.setEnabled(ok or w is self.sizing)
@@ -281,12 +308,19 @@ class ColorPage(QWidget):
         p = self.params()
         if "w_shape" in d and d["w_shape"] != "none":
             self.tabs["Window"].setChecked(True)
+        a = self.anim()
         for k, v in d.items():
-            if v == grade.PARAMS[k]["def"]:
+            if a.get(k):                                  # are keyframe-uri: valoarea se scrie la playhead
+                r = next((r for r in a[k] if abs(r["t"] - self.t) < .02), None)
+                if r:
+                    r["v"] = v
+                else:
+                    a[k] = sorted([*a[k], {"t": round(self.t, 3), "v": v, "ease": "smooth"}], key=lambda r: r["t"])
+            elif v == grade.PARAMS[k]["def"]:
                 p.pop(k, None)
             else:
                 p[k] = v
-        self._load_palettes(p)
+        self._load_palettes(self.now())
         self._window_overlay()
         self.nodes.update()
         (self.fine if done else self.soon).start()
@@ -301,14 +335,70 @@ class ColorPage(QWidget):
         if self.viewer is None:
             return
         if not self.g:
+            self.chains, self.moving = [], False
             self.viewer.set_stages([])
             return
-        stages, owner, off = nv.live_stages(self.g)
-        self.viewer.key_stage = next((i for i, o in enumerate(owner) if self.node in o), -1)
-        self.viewer.set_stages([(grade.bake(s, n), s[-1]) for s in stages])
+        stages, off, self.times = [], [], []
+        for i, g, _ in self.layers or [(self.cid, self.g, 0)]:
+            rows, owner, no = nv.live_stages(self.g if i == self.cid else g)
+            if i == self.cid:
+                self.viewer.key_stage = next((k + len(stages) for k, o in enumerate(owner) if self.node in o), -1)
+            stages, off = stages + rows, off + no
+            self.times += [i] * len(rows)
+        self.chains, self.moving = stages, any(grade.animated(p) for s in stages for p in s)
+        self._bake(n)
         self.off = off
         if n > 33:
             self.exact_wanted.emit()
+
+    def _bake(self, n: int):
+        """LUT-urile treptelor la momentul de acum; se coace din nou doar ce s-a schimbat."""
+        old, out = self._baked, []
+        at = {i: t for i, _, t in self.layers} | {self.cid: self.t}
+        for k, s in enumerate(self.chains):
+            now = [grade.at(p, at[self.times[k]]) for p in s]
+            sig = [{q: v for q, v in p.items() if not q.startswith(("w_", "bl_", "br_", "bs_", "n_"))} for p in now]
+            had = old[k] if k < len(old) else None
+            lut = had[2] if had and had[0] == sig and had[1] >= n else grade.bake(now, n)
+            out.append((sig, lut.shape[0], lut, now[-1]))
+        self._baked = out
+        self.viewer.set_stages([(lut, p) for _, _, lut, p in out])
+
+    def tick(self, t: float, playing: bool, layers: list | None = None):
+        """Playhead-ul s-a mutat (`t` = timpul din sursă): culoarea cu keyframe-uri se schimbă odată cu el."""
+        if abs(t - self.t) < 1e-4:
+            return False
+        self.t, self.playing, self.layers = t, playing, layers or self.layers
+        if self.isVisible():
+            self.tracker.graph.t = t
+            self.tracker.graph.update()
+        if not self.moving:
+            return False
+        self._bake(33)
+        if not playing:
+            self.fine.start()
+        if self.isVisible():
+            if not playing or time.monotonic() - self._shown_at > .2:      # cifrele, de câteva ori pe secundă, nu la fiecare cadru
+                self._load_palettes(self.now())
+                self._shown_at = time.monotonic()
+            self._window_overlay()
+        return True
+
+    def tracked(self, node: str, anim: dict):
+        """Rezultatul urmăririi, ca keyframe-uri pe fereastra nodului."""
+        n = nv.get(self.g, node) if self.g else None
+        if n:
+            n["anim"].update(anim)
+            self.reload()
+            self.save()
+
+    def _untrack(self):
+        a, p, now = self.anim(), self.params(), self.now()
+        for k in ("w_h", *(k for _, k, _ in TRACKS.values())):
+            if a.pop(k, None):
+                p[k] = now[k]
+        self.reload()
+        self.save()
 
     # ---------- noduri ----------
     def node_action(self, what, i):
@@ -331,7 +421,7 @@ class ColorPage(QWidget):
             else:
                 n["params"].pop("on", None)
         elif what == "reset" and n:
-            n["params"] = {}
+            n["params"], n["anim"] = {}, {}
         elif what == "copy" and n and n["type"] == "grade":
             self.clipboard = copy.deepcopy(n["params"])
             return
@@ -354,7 +444,7 @@ class ColorPage(QWidget):
 
     def _window_overlay(self, *_):
         if self.viewer:
-            self.viewer.window_params = dict(self.params()) if self.stack.currentWidget() is self.win and self.isVisible() else None
+            self.viewer.window_params = dict(self.now()) if self.stack.currentWidget() in (self.win, self.tracker) and self.isVisible() else None
             self.viewer.update()
 
     def _picking(self, what):
@@ -384,6 +474,10 @@ class ColorPage(QWidget):
             self.prim.picked()
             self.change(d, True)
             return
+        if self.want == "warp":
+            self.warper.eye.setChecked(False)
+            self.warper.add(patch.mean(0))
+            return
         h, s, _ = grade._hsv(patch)
         yy = patch @ grade.LUMA
         a = np.angle(np.exp(2j * np.pi * h).mean()) / (2 * np.pi) % 1
@@ -400,6 +494,7 @@ class ColorPage(QWidget):
         """Imaginea finală din viewer → scopes, histograma de sub curbe, miniatura nodurilor."""
         self.last = rgb
         self.scope.feed(rgb)
+        self.warper.feed(rgb)
         self._hist_t = (self._hist_t + 1) % 4
         if self._hist_t == 0 or self.curves.curve.hist is None:
             self.curves.curve.hist = histogram(rgb)
@@ -415,7 +510,7 @@ class ColorPage(QWidget):
         x, pics = self.base[k // 2::k, k // 2::k].astype(np.float32) / 255, {"base": self.base}
         for i in nv.chain(self.g):
             n = nv.get(self.g, i)
-            p = n["params"]
+            p = {**grade.at({**n["params"], "_anim": n["anim"]}, self.t)} if n["anim"] else n["params"]
             out = x
             if n["type"] == "grade" and grade.val(p, "on"):
                 y = x if grade.neutral(p) else np.clip(grade.apply(x, p), 0, 1)
@@ -491,6 +586,9 @@ class ColorPage(QWidget):
         c = next((c for c in self.tl.clips if c.id == self.cid), None) if self.tl else None
         self.sizing.show_clip(c)
         m = self.strip.assets.get(c.asset) if c else None
+        if self.tl and not c and self.cid:
+            self.info.setText(f"Adjustment Clip\nnoduri: {len(nv.chain(self.g)) if self.g else 0}")
+            return
         self.info.setText("" if not m else "\n".join((m.path.replace("\\", "/").rsplit("/", 1)[-1], f"{m.width} x {m.height}", f"{m.fps:g} fps",
                           f"{m.duration:.2f} s", "HDR, adus în SDR" if m.hdr else "SDR", f"noduri: {len(nv.chain(self.g)) if self.g else 0}")))
 

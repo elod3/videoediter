@@ -362,14 +362,17 @@ class Wheel(QWidget):
     """O roată completă: Lift, Gamma, Gain sau Offset, cu cifrele Y R G B dedesubt."""
     edited = Signal(dict, bool)
     point = Signal(str)               # pipeta de negru sau de alb, pornită din roată
-    SPEC = {"lift": (0.0, 0.002, 0.25), "gamma": (0.0, 0.002, 0.25), "gain": (1.0, 0.004, 0.5), "offset": (25.0, 0.15, 25.0)}
+    SPEC = {"lift": (0.0, 0.002, 0.25), "gamma": (0.0, 0.002, 0.25), "gain": (1.0, 0.004, 0.5), "offset": (25.0, 0.15, 25.0),
+            "logs": (0.0, 0.003, 0.4), "logm": (0.0, 0.003, 0.4), "logh": (0.0, 0.003, 0.4)}
+    NAMES = {"logs": "Shadow", "logm": "Midtone", "logh": "Highlight"}
 
     def __init__(self, kind: str):
         super().__init__()
         self.kind = kind
         self.zero, self.step, self.span = self.SPEC[kind]
         self.deg = 180.0 if kind == "gain" else 90 / self.span       # grade de inel pentru o unitate de control
-        self.ch = "rgb" if kind == "offset" else "yrgb"
+        self.ch = "rgb" if kind[:3] in ("off", "log") else "yrgb"
+        name = self.NAMES.get(kind, kind.capitalize())
         self.p: dict = {}
         lay = QVBoxLayout(self)
         lay.setContentsMargins(9, 6, 9, 6)
@@ -385,9 +388,9 @@ class Wheel(QWidget):
         self.picker = left
         top.addWidget(left)
         top.addStretch()
-        top.addWidget(QLabel(kind.capitalize()))
+        top.addWidget(QLabel(name))
         top.addStretch()
-        r = tool("reset", f"resetează {kind.capitalize()}", 19, fn=self._reset)
+        r = tool("reset", f"resetează {name}", 19, fn=self._reset)
         r.setFixedSize(20, 20)
         top.addWidget(r)
         lay.addLayout(top)
@@ -457,7 +460,7 @@ class Curve(QWidget):
         super().__init__()
         self.setMinimumSize(180, 120)
         self.hue = False
-        self.pts: list[tuple[float, float]] = []
+        self.key, self.pts = "", [(0.0, 0.0), (1.0, 1.0)]
         self.color, self.hist, self.sel, self._sig = "#d8d8dc", None, None, None
         self.others: list[tuple[str, list]] = []
 

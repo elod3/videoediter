@@ -8,6 +8,7 @@ import functools
 import json
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 from contextvars import ContextVar
@@ -16,7 +17,7 @@ from .captions import fonts_dir, to_ass
 from .ff import ffmpeg_bin, run
 from .fxchain import compile_chain
 from .probe import MediaInfo
-from . import status
+from . import status, trackfx, xform
 from .timeline import Clip, Crop, Timeline
 from .motion.engines import EXTERNAL
 
@@ -99,10 +100,34 @@ def _fx(c: Clip, W: int, H: int, fps: float = 30.0, media=None) -> str:
         elif f == "invert":
             out.append("negate")
     out += compile_chain(c, W, H)   # lanț de efecte parametrizate (listă albă), după efectele fixe
-    from .nodes import compile_graph
+    from .nodes import compile_graph, serial
 
-    return ("," + ",".join(out) if out else "") + compile_graph(c.nodes, f"n{c.id}_", W, H, fps=fps, src0=c.src_in,
-                                                                rate=c.speed, media=media)
+    kw = dict(fps=fps, src0=c.src_in, rate=c.speed, media=media, dur=c.duration + 1)      # ordinea din Resolve: Fusion, efecte, culoare
+    return ("," + ",".join(out) if out else "") + compile_graph(c.fusion, f"f{c.id}_", W, H, **kw) \
+        + (compile_graph(serial(c.ofx), f"o{c.id}_", W, H, **kw) if c.ofx else "") + compile_graph(c.nodes, f"n{c.id}_", W, H, **kw)
+
+
+def _xf_on(x) -> bool:
+    return bool(x) and not xform.neutral(*x.live())
+
+
+def _xf_stage(c: Clip, k: int, W: int, H: int, fps: float, src: str, out: str) -> list[str]:
+    """Transformarea din Inspector pe un clip V1: peste negru, făcut din același flux ca să aibă aceeași durată."""
+    return [*xform.chain(*c.look.live(), f"xf{k}", W, H, fps, c.src_in, c.speed, src, f"xa{k}"),
+            f"[xa{k}]split[xt{k}][xb{k}]", f"[xb{k}]format=yuv420p,lutyuv=y=16:u=128:v=128[xk{k}]",
+            f"[xk{k}][xt{k}]overlay=format=auto:shortest=1,format=yuv420p,setsar=1[{out}]"]
+
+
+def _db_expr(c: Clip) -> str:
+    """Volumul clipului: fix, sau curba keyframe-urilor (dB, în timpul clipului)."""
+    from .nodes import curve_expr
+
+    if c.off:
+        return "0"
+    if not c.vol_anim:
+        return "0" if c.volume_db <= -90 else f"{c.volume_db:g}dB"
+    e = curve_expr([((r["t"] - c.src_in) / max(c.speed, 1e-6), r["v"], r.get("ease", "smooth")) for r in c.vol_anim])
+    return f"'pow(10,({e})/20)':eval=frame"
 
 
 def media_path(tl: Timeline, aid: str, m: MediaInfo) -> str:
@@ -380,6 +405,28 @@ def subject_xform(c: Clip, W: int, H: int, fps: float, wide: bool = False) -> tu
     return flt, (f"(({H:.1f}+({b.y * H:.1f}-{H:.1f})*{et})-{H * (1 - b.foot):.1f}*(1+({b.scale:.4f}-1)*{et}))")
 
 
+def _leak_frames(d, W: int, H: int, fps: float, dur: float):
+    """Light leak fără Chrome: două pete calde care trec peste cadru, PNG-uri RGBA."""
+    import cv2
+    import numpy as np
+
+    n = max(2, round(dur * fps))
+    if (d / f"{n - 1:05d}.png").exists():
+        return d
+    d.mkdir(parents=True, exist_ok=True)
+    w, h = 320, max(2, round(320 * H / W))
+    y, x = np.mgrid[0:h, 0:w].astype(np.float32)
+    x, y = x / w, y / h
+    for k in range(n):
+        t = k / (n - 1)
+        a = np.exp(-(((x - 1.3 * t + .1) / .34) ** 2 + ((y - .35) / .6) ** 2))
+        b = np.exp(-(((x - 1.1 + .9 * t) / .26) ** 2 + ((y - .8) / .45) ** 2)) * .7
+        al = np.clip((a + b) * np.sin(np.pi * t), 0, 1) * .92
+        img = np.dstack([40 + 90 * a, 120 + 110 * a, np.full_like(a, 255), al * 255])      # BGRA
+        cv2.imwrite(str(d / f"{k:05d}.png"), cv2.resize(np.clip(img, 0, 255).astype(np.uint8), (W, H), interpolation=cv2.INTER_CUBIC))
+    return d
+
+
 def studio_png(path: str, W: int, H: int, color: str) -> None:
     """Fundal de studio: lumină caldă din spatele persoanei (gradient radial deasupra centrului), podea puțin mai
     închisă, vignetă. Determinist, o poză pe clip (în workdir)."""
@@ -629,7 +676,7 @@ def with_bookends(tl: Timeline, assets: dict[str, MediaInfo]) -> tuple[Timeline,
         out.clips.insert(0, Clip(id="_intro", asset=b.intro, src_in=0, src_out=off))
         for x in [*out.captions, *out.texts]:
             x.start, x.end = x.start + off, x.end + off
-        for x in [*out.broll, *out.overlays]:
+        for x in [*out.broll, *out.overlays, *out.audio]:
             x.start += off
         for g in out.graphics:
             g.start, g.end = g.start + off, g.end + off
@@ -643,6 +690,91 @@ def with_bookends(tl: Timeline, assets: dict[str, MediaInfo]) -> tuple[Timeline,
         m = assets[b.outro]
         out.clips.append(Clip(id="_outro", asset=b.outro, src_in=0, src_out=round(b.outro_dur or m.duration, 3)))
     return out, off
+
+
+def _track_db(tl: Timeline, track: str, db: float) -> str:
+    g = _fader(tl, track)
+    return "0" if g is None else f"{db + g:g}dB"
+
+
+def _adjustment(tl, b, k, dur, W, H, filters, vlabel, assets, add_input) -> str:
+    """Adjustment Clip: bucata de montaj de dedesubt trece prin efectele, culoarea și transformarea lui."""
+    from .nodes import compile_graph, serial
+
+    def media(aid, offset):
+        am = assets[aid]
+        return f"{add_input(media_path(tl, aid, am), offset % max(am.duration, 0.04), dur + 0.2, pre=['-stream_loop', '-1'])}:v"
+
+    kw = dict(fps=tl.fps, src0=b.src_in, rate=1.0, media=media, dur=dur + .2)
+    fx = (compile_graph(serial(b.ofx), f"j{k}_", W, H, **kw) if b.ofx else "") + compile_graph(b.nodes, f"jn{k}_", W, H, **kw)
+    if not fx and not _xf_on(b.look):
+        return vlabel
+    filters += [f"[{vlabel}]split[j0{k}][j1{k}]",
+                f"[j1{k}]trim={b.start:.3f}:{b.start + dur:.3f},setpts=PTS-STARTPTS{fx},setsar=1,format=yuv420p[j2{k}]"]
+    lab = f"j2{k}"
+    if _xf_on(b.look):
+        filters += xform.chain(*b.look.live(), f"jx{k}", W, H, tl.fps, b.src_in, 1.0, lab, f"j3{k}")
+        lab = f"j3{k}"
+    filters += [f"[{lab}]setpts=PTS-STARTPTS+{b.start:.3f}/TB[j4{k}]",
+                f"[j0{k}][j4{k}]overlay=format=auto:eof_action=pass:enable='between(t,{b.start:.3f},{b.start + dur - 0.001:.3f})',format=yuv420p[jo{k}]"]
+    return f"jo{k}"
+
+
+def _track_fx(tl: Timeline, track: str, lab: str, filters: list[str]) -> str:
+    """EQ și Dynamics pe o pistă întreagă, apoi faderul ei (vezi `_fader`)."""
+    fx = trackfx.chain(tl.mix.get(track))
+    if not fx:
+        return lab
+    g = tl.gain(track)
+    filters.append(f"[{lab}]{fx},volume={'0' if g is None else f'{g:g}dB'}[{lab}fx]")
+    return f"{lab}fx"
+
+
+def _fader(tl: Timeline, track: str) -> float | None:
+    """Volumul pistei de pus pe fiecare clip; 0 când pista are efecte (atunci faderul vine după ele)."""
+    return 0.0 if trackfx.chain(tl.mix.get(track)) else tl.gain(track)
+
+
+def _broll_free(tl, b, k, m, bi, dur, W, H, margin, filters, vlabel, assets, add_input) -> str:
+    """Un clip V2 cu transformare, efecte sau mod de amestec: întâi un cadru întreg cu alfa, apoi se mișcă ca un clip V1."""
+    from .nodes import compile_graph, serial
+
+    if b.mode == "pip":                                # poziția din colț devine punctul de plecare al transformării
+        w = _even(W * b.pip_scale)
+        h = min(H, _even(w * m.height / max(m.width, 1)))
+        x = {"tl": margin, "bl": margin, "left": margin, "center": (W - w) // 2}.get(b.pip_pos, W - w - margin)
+        y = {"tl": margin, "tr": margin, "bl": H - h - margin, "br": H - h - margin}.get(b.pip_pos, (H - h) // 2)
+        fit, place = f"scale={w}:{h}", f",pad={W}:{H}:{x}:{y}:color=black@0"
+    else:
+        cw, ch, cx, cy = crop_box(m.width, m.height, tl.width, tl.height, b)
+        w, h, fit, place = W, H, f"crop={cw}:{ch}:{cx}:{cy},scale={W}:{H}", ""
+
+    def media(aid, offset):
+        am = assets[aid]
+        return f"{add_input(media_path(tl, aid, am), offset % max(am.duration, 0.04), dur + 0.2, pre=['-stream_loop', '-1'])}:v"
+
+    fx = compile_graph(serial(b.ofx), f"b{k}_", w, h, fps=tl.fps, src0=b.src_in, rate=1.0, media=media, dur=dur + .2) if b.ofx else ""
+    if b.nodes:
+        fx += compile_graph(b.nodes, f"bn{k}_", w, h, fps=tl.fps, src0=b.src_in, rate=1.0, media=media, dur=dur + .2)
+    key = f",format=yuva420p,colorkey=0x{b.chroma.lstrip('#')}:0.32:0.08" if b.chroma else ""
+    filters.append(f"[{bi}:v]setpts=PTS-STARTPTS,{_lut(tl, b.asset)}{fit},setsar=1,fps={tl.fps:g},format=yuv420p{fx}{key},format=yuva444p{place}[bq{k}]")
+    lab = f"bq{k}"
+    if _xf_on(b.look):
+        filters.append(f"[bq{k}]split[bqa{k}][bqb{k}]")
+        filters.append(f"[bqb{k}]alphaextract[bqm{k}]")
+        filters += xform.chain(*b.look.live(), f"bx{k}", W, H, tl.fps, b.src_in, 1.0, f"bqa{k}", f"bxa{k}", matte=f"bqm{k}")
+        lab = f"bxa{k}"
+    en = f"enable='between(t,{b.start:.3f},{b.start + dur - 0.001:.3f})'"
+    if b.blend == "normal":
+        filters.append(f"[{lab}]setpts=PTS-STARTPTS+{b.start:.3f}/TB[b{k}]")
+        filters.append(f"[{vlabel}][b{k}]overlay=format=auto:eof_action=pass:{en}[o{k}]")
+        return f"o{k}"
+    # amestec: rezultatul blend-ului se pune peste montaj prin alfa stratului
+    filters += [f"[{lab}]setpts=PTS-STARTPTS+{b.start:.3f}/TB,split[bl{k}][bk{k}]", f"[bk{k}]alphaextract[ba{k}]",
+                f"[{vlabel}]split[v0{k}][v1{k}]", f"[v1{k}]trim={b.start:.3f}:{b.start + dur:.3f},format=gbrp[v2{k}]", f"[bl{k}]format=gbrp[bg{k}]",
+                f"[v2{k}][bg{k}]blend=all_mode={b.blend}:shortest=1[bz{k}]", f"[bz{k}][ba{k}]alphamerge=shortest=1,format=yuva444p[by{k}]",
+                f"[v0{k}][by{k}]overlay=format=auto:eof_action=pass:{en}[o{k}]"]
+    return f"o{k}"
 
 
 def build_command(tl: Timeline, assets: dict[str, MediaInfo], out_path: str, *,
@@ -662,6 +794,9 @@ def build_command(tl: Timeline, assets: dict[str, MediaInfo], out_path: str, *,
         if not tl.clips:
             raise ValueError("timeline-ul are doar clipuri mai scurte decât un cadru")
     main_dur = tl.duration
+    tl = tl.seen()                                       # pistele stinse din capul timeline-ului
+    if not tl.shown("V1"):
+        tl = tl.model_copy(update={"clips": [c.model_copy(update={"off": True}) for c in tl.clips]})
     tl, off = with_bookends(tl, assets)
     workdir = workdir or tempfile.mkdtemp(prefix="vedit_")
     W, H = tl.width, tl.height
@@ -797,7 +932,9 @@ def build_command(tl: Timeline, assets: dict[str, MediaInfo], out_path: str, *,
 
         speed = _setpts(c)
         hold = f",tpad=stop_mode=clone:stop_duration={c.freeze:.3f}" if c.freeze > 0 else ""
-        vfin = f"vraw{k}" if c.animate else f"v{k}"
+        moved = _xf_on(c.look) and c.id not in solo
+        vout = f"vxf{k}" if moved else f"v{k}"          # înaintea transformării din Inspector, dacă are
+        vfin = f"vraw{k}" if c.animate else vout
         tail = f"setsar=1,fps={tl.fps:g}{hold},format=yuv420p,settb=AVTB[{vfin}]"
         vi = None
         if c.id in solo:  # imaginea clipului e deja randată (cache pe clip): doar o citim
@@ -895,7 +1032,12 @@ def build_command(tl: Timeline, assets: dict[str, MediaInfo], out_path: str, *,
             else:
                 filters.append(f"{src}{speed}{fit_filter(tl, fc, fvm, W, H, media)},{tail}")
         if c.animate:  # compoziție liberă: clipul devine un strat care se mișcă peste fundal negru
-            filters += _animate_stage(c, k, W, H, tl.fps, add_input)
+            filters += [f.replace(f"[v{k}]", f"[{vout}]") for f in _animate_stage(c, k, W, H, tl.fps, add_input)]
+        if moved:
+            filters += _xf_stage(c, k, W, H, tl.fps, vout, f"v{k}")
+        if c.off:                                      # clip dezactivat: negru, cu aceeași durată
+            filters = [f[:-len(f"[v{k}]")] + f"[von{k}]" if f.endswith(f"[v{k}]") else f for f in filters]
+            filters.append(f"[von{k}]lutyuv=y=16:u=128:v=128[v{k}]")
         # sunetul vine mereu din c.asset (sursa de timp); cu alt unghi, e o intrare separată
         if m.has_audio:
             voice = tl.voice.get(c.asset)
@@ -912,11 +1054,18 @@ def build_command(tl: Timeline, assets: dict[str, MediaInfo], out_path: str, *,
             ai = f"{add_input('anullsrc=r=48000:cl=stereo', t=d, pre=['-f', 'lavfi'])}:a"
             tempo = pad = ""
         fade = min(0.01, d / 4)
-        vol = "0" if c.volume_db <= -90 else f"{c.volume_db:g}dB"
+        f_in, f_out = min(max(c.fade_in, fade), d), min(max(c.fade_out, fade), d)
+        g, vol = _fader(tl, "A1"), _db_expr(c)
+        if g is None:
+            vol = "0"
+        elif g:
+            vol += f",volume={g:g}dB"
+        if c.pan:                                      # balans: canalul opus se stinge
+            vol += f",pan=stereo|c0={min(1, 1 - c.pan):.3f}*c0|c1={min(1, 1 + c.pan):.3f}*c1"
         filters.append(
             f"[{ai}]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,asetpts=PTS-STARTPTS,"
             f"{_audio_fx(tl, c.asset)}{tempo}{pad}atrim=0:{d:.3f},volume={vol},"
-            f"afade=t=in:d={fade:.3f},afade=t=out:st={max(d - fade, 0):.3f}:d={fade:.3f}[a{k}]"
+            f"afade=t=in:d={f_in:.3f},afade=t=out:st={max(d - f_out, 0):.3f}:d={f_out:.3f}[a{k}]"
         )
     filters += _join(tl, W)
 
@@ -929,7 +1078,7 @@ def build_command(tl: Timeline, assets: dict[str, MediaInfo], out_path: str, *,
         from pathlib import Path as _P
 
         from .motion import render_frames
-        from .motion.engine import cache_key
+        from .motion.engine import MotionError, cache_key, chrome_bin
 
         root = _P(os.environ.get("VEDIT_HOME", "./vedit_projects")).resolve() / ".motion"
         starts_ = tl.starts()
@@ -937,20 +1086,44 @@ def build_command(tl: Timeline, assets: dict[str, MediaInfo], out_path: str, *,
             dur = round(max(0.6, tr.duration * 2.4), 3)
             t0 = max(0.0, starts_[k] + tr.duration / 2 - dur / 2)
             key = cache_key("light_leak", {}, {}, W, H, tl.fps, dur, {})
-            d = render_frames("light_leak", {}, {}, W, H, tl.fps, dur, root / key)
+            try:
+                chrome_bin()
+                d = render_frames("light_leak", {}, {}, W, H, tl.fps, dur, root / key)
+            except MotionError:                          # calculator fără Chrome: aceeași lumină caldă, desenată aici
+                d = _leak_frames(root / f"{key}_np", W, H, tl.fps, dur)
             li = add_input(os.path.join(str(d), "%05d.png"), pre=["-framerate", f"{tl.fps:g}", "-start_number", "0"])
             filters.append(f"[{li}:v]format=rgba,setpts=PTS-STARTPTS+{t0:.3f}/TB[lk{j}]")
             filters.append(f"[{vlabel}][lk{j}]overlay=format=auto:eof_action=pass:"
                            f"enable='between(t,{t0:.3f},{t0 + dur - 0.001:.3f})'[vlk{j}]")
             vlabel = f"vlk{j}"
-    # ---- pista V2 (B-roll): overlay la timpul lui, sub subtitrări; sunetul rămâne cel de pe V1
-    for k, b in enumerate(sorted(tl.broll, key=lambda b: b.start)):
+    # ---- pistele V2, V3... (B-roll): overlay la timpul lui, de jos în sus; sunetul rămâne cel de pe V1
+    low = tl.under()                                     # titluri care au un clip deasupra lor
+    hidden = {x.id for rows in low.values() for x in rows}
+
+    def low_titles(n):
+        nonlocal vlabel
+        with open(os.path.join(workdir, f"titles_{n}.ass"), "w", encoding="utf-8") as fh:
+            fh.write(to_ass(tl.model_copy(update={"captions": [], "texts": low[n]})))
+        filters.append(f"[{vlabel}]ass=filename=titles_{n}.ass:fontsdir={fonts_dir(tl, workdir)}[vt{n}]")
+        vlabel = f"vt{n}"
+
+    done_low: set[int] = set()
+    for k, b in enumerate(tl.stack()):
+        for n in sorted(q for q in low if q < b.track and q not in done_low):
+            low_titles(n)
+            done_low.add(n)
         if b.start >= off + main_dur - 0.04:
+            continue
+        if b.adjust:
+            vlabel = _adjustment(tl, b, k, min(b.duration, off + main_dur - b.start), W, H, filters, vlabel, assets, add_input)
             continue
         m = assets[b.asset]
         dur = min(b.duration, off + main_dur - b.start)
         bi = add_input(media_path(tl, b.asset, m), b.src_in, dur)
         margin = _even(min(W, H) * 0.04)
+        if (_xf_on(b.look) or b.ofx or b.nodes or b.blend != "normal") and not b.frame:
+            vlabel = _broll_free(tl, b, k, m, bi, dur, W, H, margin, filters, vlabel, assets, add_input)
+            continue
         if b.frame:  # fereastră cu ramă (colțuri rotunde / telefon / laptop), umbră și alunecare la intrare
             from . import layouts
 
@@ -1095,7 +1268,7 @@ def build_command(tl: Timeline, assets: dict[str, MediaInfo], out_path: str, *,
             frame = wide or _frame(tl, fc, fvm, W, H)
             mcut = f"crop={pc[0]}:{pc[1]}:{pc[2]}:{pc[3]}," if pc else ""
             sil = ",lutrgb=r=0:g=0:b=0" if c.bg and c.bg.mode == "silhouette" else ""
-            if c.id in solo and not c.fx and not c.nodes and not c.bg:
+            if c.id in solo and not (c.fx or c.nodes or c.bg or c.fusion or c.ofx or _xf_on(c.look)):
                 # imaginea clipului din cache e exact persoana de aici (retușată, cu LUT, încadrată): n-o refacem
                 pi = add_input(solo[c.id])
                 filters.append(f"[{pi}:v]setpts=PTS-STARTPTS{f',scale={W}:{H}' if preview else ''},setsar=1,"
@@ -1134,23 +1307,47 @@ def build_command(tl: Timeline, assets: dict[str, MediaInfo], out_path: str, *,
             filters.append(f"[{vlabel}][cp{k}]overlay=format=auto:eof_action=pass:"
                            f"enable='between(t,{cap.start:.3f},{cap.end - 0.001:.3f})'[vcp{k}]")
             vlabel = f"vcp{k}"
-    ass_tl = tl.model_copy(update={"captions": []}) if motion_caps else tl
+    ass_tl = tl.model_copy(update={"captions": [] if motion_caps else tl.captions, "texts": [x for x in tl.texts if x.id not in hidden]}) if motion_caps or hidden else tl
     if ass_tl.captions or ass_tl.texts:
         with open(os.path.join(workdir, "captions.ass"), "w", encoding="utf-8") as fh:
             fh.write(to_ass(ass_tl))
         filters.append(f"[{vlabel}]ass=filename=captions.ass:fontsdir={fonts_dir(tl, workdir)}[vs]")
         vlabel = "vs"
 
-    alabel = "ac"
+    alabel = _track_fx(tl, "A1", "ac", filters)
+    for n in sorted({x.track for x in tl.audio if not x.off}):   # pistele libere: intră în „voce”, ca sunetul desprins de pe V1 să coboare muzica
+        labels = []
+        for k, x in enumerate(x for x in tl.audio if x.track == n and not x.off):
+            d = min(x.duration, off + main_dur - x.start)
+            if d < .02 or not assets[x.asset].has_audio:
+                continue
+            voice = tl.voice.get(x.asset)
+            path = os.path.abspath(voice) if voice and os.path.exists(voice) else media_path(tl, x.asset, assets[x.asset])
+            g, vol = _fader(tl, f"A{n}"), _db_expr(x)
+            vol = "0" if g is None else f"{vol},volume={g:g}dB" if g else vol
+            if x.pan:
+                vol += f",pan=stereo|c0={min(1, 1 - x.pan):.3f}*c0|c1={min(1, 1 + x.pan):.3f}*c1"
+            f_in, f_out = (min(max(f, min(.01, d / 4)), d) for f in (x.fade_in, x.fade_out))
+            filters.append(f"[{add_input(path, x.src_in, d * x.speed + .1)}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,asetpts=PTS-STARTPTS,"
+                           f"{_audio_fx(tl, x.asset)}{_atempo(x.speed) if abs(x.speed - 1) > 1e-6 else ''}atrim=0:{d:.3f},volume={vol},"
+                           f"afade=t=in:d={f_in:.3f},afade=t=out:st={max(d - f_out, 0):.3f}:d={f_out:.3f},adelay={int(round(max(x.start, 0) * 1000))}:all=1[fa{n}_{k}]")
+            labels.append(f"[fa{n}_{k}]")
+        if labels:
+            lab = labels[0][1:-1]
+            if len(labels) > 1:
+                lab = f"fa{n}"
+                filters.append(f"{''.join(labels)}amix=inputs={len(labels)}:duration=longest:normalize=0[{lab}]")
+            filters.append(f"[{alabel}][{_track_fx(tl, f'A{n}', lab, filters)}]amix=inputs=2:duration=first:normalize=0[af{n}]")
+            alabel = f"af{n}"
     nar = tl.narration
     if nar and nar.start < main_dur:  # voice-over-ul intră în „voce”, deci muzica se coboară și sub el
         nm = assets[nar.asset]
         ni = add_input(os.path.abspath(nm.path))
         delay = int(round((nar.start + off) * 1000))
         filters.append(f"[{ni}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,"
-                       f"atrim=0:{max(main_dur - nar.start, 0.05):.3f},volume={nar.volume_db:g}dB,"
+                       f"atrim=0:{max(main_dur - nar.start, 0.05):.3f},volume={_track_db(tl, 'A3', nar.volume_db)},"
                        f"adelay={delay}:all=1[nar]")
-        filters.append("[ac][nar]amix=inputs=2:duration=first:normalize=0[acn]")
+        filters.append(f"[{alabel}][{_track_fx(tl, 'A3', 'nar', filters)}]amix=inputs=2:duration=first:normalize=0[acn]")
         alabel = "acn"
     if tl.music:  # muzica acoperă doar montajul; intro/outro au sunetul lor
         mm = assets[tl.music.asset]
@@ -1158,16 +1355,17 @@ def build_command(tl: Timeline, assets: dict[str, MediaInfo], out_path: str, *,
         delay = f",adelay={int(off * 1000)}:all=1" if off else ""
         filters.append(
             f"[{mi}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,"
-            f"atrim=0:{main_dur:.3f},volume={tl.music.volume_db:g}dB,{_music_lift(tl)}"
+            f"atrim=0:{main_dur:.3f},volume={_track_db(tl, 'A2', tl.music.volume_db)},{_music_lift(tl)}"
             f"afade=t=out:st={max(main_dur - (0.25 if tl.music.ends_naturally else 1.5), 0):.3f}"
             f":d={0.25 if tl.music.ends_naturally else 1.5}{delay}[mus]"
         )
+        mus = _track_fx(tl, "A2", "mus", filters)
         if tl.music.duck:
             filters.append(f"[{alabel}]asplit=2[voice][sc]")
-            filters.append("[mus][sc]sidechaincompress=threshold=0.02:ratio=10:attack=15:release=350[duck]")
+            filters.append(f"[{mus}][sc]sidechaincompress=threshold=0.02:ratio=10:attack=15:release=350[duck]")
             filters.append("[voice][duck]amix=inputs=2:duration=first:normalize=0[am]")
         else:
-            filters.append(f"[{alabel}][mus]amix=inputs=2:duration=first:normalize=0[am]")
+            filters.append(f"[{alabel}][{mus}]amix=inputs=2:duration=first:normalize=0[am]")
         alabel = "am"
     sfx = [s for s in sorted(tl.sfx, key=lambda s: s.at) if s.at < off + main_dur]
     if sfx:  # efecte sonore peste mixaj (după ducking: nu coboară muzica)
@@ -1179,18 +1377,26 @@ def build_command(tl: Timeline, assets: dict[str, MediaInfo], out_path: str, *,
             si = add_input(src)
             cut = f"atrim=0:{s.dur:.3f},afade=t=out:st={max(s.dur - 0.01, 0):.3f}:d=0.01," if s.dur else ""
             filters.append(f"[{si}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,{cut}"
-                           f"volume={s.volume_db:g}dB,adelay={int(round(max(s.at, 0) * 1000))}:all=1[fx{k}]")
+                           f"volume={_track_db(tl, 'FX', s.volume_db)},adelay={int(round(max(s.at, 0) * 1000))}:all=1[fx{k}]")
             labels.append(f"[fx{k}]")
+        if trackfx.chain(tl.mix.get("FX")):               # efectele întâi împreună, ca o pistă, apoi prin EQ și Dynamics
+            filters.append(f"{''.join(labels)}amix=inputs={len(labels)}:duration=longest:normalize=0[fxs]")
+            labels = [f"[{_track_fx(tl, 'FX', 'fxs', filters)}]"]
         filters.append(f"[{alabel}]{''.join(labels)}amix=inputs={len(labels) + 1}:duration=first:normalize=0[asfx]")
         alabel = "asfx"
-    silent = not tl.music and not sfx and not nar and all(
-        c.volume_db <= -90 or not assets[c.asset].has_audio for c in tl.clips)
+    silent = not (tl.music and tl.gain("A2") is not None) and not (sfx and tl.gain("FX") is not None) \
+        and not (nar and tl.gain("A3") is not None) and not any(
+        not x.off and x.volume_db > -90 and tl.gain(f"A{x.track}") is not None for x in tl.audio) and all(
+        tl.gain("A1") is None or c.off or (c.volume_db <= -90 and not c.vol_anim) or not assets[c.asset].has_audio for c in tl.clips)
     if video_only:
         filters.append(f"[{alabel}]anullsink")
     elif silent:  # loudnorm pe liniște totală dă NaN și encoderul AAC refuză fișierul
         filters.append(f"[{alabel}]anull[aout]")
     else:
-        filters.append(f"[{alabel}]loudnorm=I={tl.loudness_lufs:g}:TP=-1.5:LRA=11,aresample=48000[aout]")
+        g = tl.gain("BUS") if tl.mix.get("BUS") else 0.0    # faderul Main stă după normalizare, altfel ea l-ar anula
+        bus = ",volume=0" if g is None else f",volume={g:g}dB,alimiter=limit=0.891:level=0" if g else ""
+        pre = trackfx.chain(tl.mix.get("BUS"))
+        filters.append(f"[{alabel}]{pre + ',' if pre else ''}loudnorm=I={tl.loudness_lufs:g}:TP=-1.5:LRA=11,aresample=48000{bus}[aout]")
 
     if tl.visualizer:  # unda sunetului final, peste imagine (audiogram)
         vz = tl.visualizer
@@ -1234,14 +1440,14 @@ def build_command(tl: Timeline, assets: dict[str, MediaInfo], out_path: str, *,
 # Imaginea unui clip ținută în cache între randări: practic fără pierderi (crf 10), rapid de scris și de citit.
 INTERMEDIATE = ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "10"]
 # Ce face scumpă imaginea unui clip; clipurile fără ele se citesc direct din sursă (cache-ul n-ar câștiga nimic).
-_SOLO_FIELDS = ("captions", "texts", "music", "narration", "visualizer", "broll", "graphics", "motion", "sfx",
+_SOLO_FIELDS = ("captions", "texts", "music", "narration", "visualizer", "broll", "audio", "graphics", "motion", "sfx",
                 "beat_fx", "chapters", "brand")
 
 
 def _heavy(tl: Timeline, c: Clip, assets: dict[str, MediaInfo]) -> bool:
     aid = c.angle or c.asset
     pv = c.privacy
-    return bool(c.retouch or c.denoise or c.sharpen or (pv and (pv.boxes or pv.faces)) or c.bg or c.nodes
+    return bool(c.retouch or c.denoise or c.sharpen or (pv and (pv.boxes or pv.faces)) or c.bg or c.nodes or c.fusion or c.ofx or _xf_on(c.look)
                 or c.split or tl.grades.get(aid) or tl.inputs.get(aid) or (aid in assets and assets[aid].hdr))
 
 
@@ -1259,7 +1465,6 @@ def clip_cache(tl: Timeline, assets: dict[str, MediaInfo]) -> dict[str, str]:
     if os.environ.get("VEDIT_CLIP_CACHE", "1") == "0":
         return {}
     import hashlib
-    import shutil
     import threading
     from concurrent.futures import ThreadPoolExecutor
     from pathlib import Path
@@ -1304,7 +1509,9 @@ def clip_cache(tl: Timeline, assets: dict[str, MediaInfo]) -> dict[str, str]:
 
     if todo:
         # câteva clipuri deodată: un singur ffmpeg nu umple procesorul (lanțul de filtre al unui clip e serial)
-        with ThreadPoolExecutor(max(1, min(len(todo), (os.cpu_count() or 2) // 4))) as pool:
+        # libplacebo merge pe placa video: două odată se blochează reciproc (4K HDR: 11 s pe rând, 27 s câte două, minute câte trei)
+        gpu = any("libplacebo" in str(x) for args, *_ in todo for x in args)
+        with ThreadPoolExecutor(1 if gpu else max(1, min(len(todo), (os.cpu_count() or 2) // 4))) as pool:
             list(pool.map(make, todo))
         _prune(root)
     return out
@@ -1385,7 +1592,10 @@ def render(tl: Timeline, assets: dict[str, MediaInfo], out_path: str, preview: b
     if prog:
         status.update(phase="render", done=None, total=tl.output_duration)
         args = ["-progress", prog, "-stats_period", "1", *args]
-    run(args, cwd=workdir, timeout=limit)
+    try:
+        run(args, cwd=workdir, timeout=limit)
+    finally:
+        shutil.rmtree(workdir, ignore_errors=True)       # titlurile și pozele ajutătoare; altfel /tmp crește la fiecare randare
     return os.path.abspath(out_path)
 
 

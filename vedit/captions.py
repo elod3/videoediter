@@ -160,7 +160,7 @@ def fonts_dir(tl: Timeline, workdir: str) -> str:
     libass primește un singur `fontsdir`, de aceea le adunăm într-unul. Returnează calea relativă la workdir."""
     d = Path(workdir) / "fonts"
     d.mkdir(parents=True, exist_ok=True)
-    files = [f for f in FONTS_DIR.iterdir() if f.suffix.lower() in (".ttf", ".otf")]
+    files = [f for f in (*FONTS_DIR.iterdir(), *(FONTS_DIR.parent / "app" / "fonts").glob("*.ttf")) if f.suffix.lower() in (".ttf", ".otf")]
     if tl.brand.font_file:
         if not os.path.exists(tl.brand.font_file):
             raise FileNotFoundError("fontul brandului lipsește de pe disc; reîncarcă-l cu brand_captions")
@@ -171,6 +171,8 @@ def fonts_dir(tl: Timeline, workdir: str) -> str:
             continue
         try:
             os.symlink(f.resolve(), dst)
+        except FileExistsError:                       # alt fir l-a pus între timp
+            continue
         except OSError:
             shutil.copy2(f, dst)
     return "fonts"
@@ -268,6 +270,12 @@ def to_ass(tl: Timeline, font: str | None = None) -> str:
         lines.append(f"Dialogue: 0,{_ts(c.start)},{_ts(c.end)},Cap,,0,0,0,,{text}")
     pos = {"top": 8, "center": 5, "bottom": 2}
     for t in tl.texts:
+        if t.style is not None:
+            from . import titles
+
+            keys = {k: [(r["t"], r["v"], r.get("ease", "smooth")) for r in rows] for k, rows in t.moving().items()}
+            lines += titles.events({**t.style, "text": t.text}, keys, t.start, t.end, W, H, tl.fps)
+            continue
         cx = int((t.x if t.x is not None else 0.5) * W)
         cy = int((t.y if t.y is not None else 0.5) * H)
         tags = f"\\an{pos[t.position]}" if t.x is None else f"\\an5\\pos({cx},{cy})"

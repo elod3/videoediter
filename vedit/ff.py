@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import sys
 from functools import lru_cache
 
 
@@ -16,7 +17,7 @@ def ffmpeg_bin() -> str:
     if os.environ.get("VEDIT_FFMPEG"):
         return os.environ["VEDIT_FFMPEG"]
     found = shutil.which("ffmpeg")
-    if found:
+    if found and not getattr(sys, "frozen", False):      # aplicația trimisă altcuiva merge pe ffmpeg-ul ei, nu pe unul vechi din sistem
         return found
     try:
         import imageio_ffmpeg

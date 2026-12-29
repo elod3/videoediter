@@ -19,18 +19,22 @@ class ClipStrip(QWidget):
         super().__init__()
         self.thumbs, self.tl, self.assets, self.cid, self.x0 = thumbs, None, {}, None, 0
         self.sel: set[str] = set()
+        self.rows: list = []
+        self.names = None
         self.setFixedHeight(126)
         self.setMouseTracking(True)
 
-    def load(self, tl, assets):
-        self.tl, self.assets = tl, assets
-        self.sel &= {c.id for c in tl.clips}
+    def load(self, tl, assets, names=None):
+        """`names`: id -> numele unei poze (pagina Photo); acolo nu există timecode și pistă."""
+        self.tl, self.assets, self.names = tl, assets, names
+        self.rows = [*((c, "V1") for c in tl.clips), *((b, f"V{b.track}") for b in sorted(tl.broll, key=lambda b: b.start) if b.adjust)]      # Adjustment Clip-urile după clipuri
+        self.sel &= {c.id for c, _ in self.rows}
         self.update()
 
     def mark(self, cid):
         if cid != self.cid and self.tl:
             self.cid = cid
-            i = next((k for k, c in enumerate(self.tl.clips) if c.id == cid), None)
+            i = next((k for k, (c, _) in enumerate(self.rows) if c.id == cid), None)
             if i is not None:
                 self.x0 = min(max(self.x0, (i + 1) * CELL + 8 - self.width()), i * CELL)
         self.update()
@@ -39,7 +43,7 @@ class ClipStrip(QWidget):
         p = QPainter(self)
         p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
         p.fillRect(self.rect(), QColor(T.PANEL))
-        for i, c in enumerate(self.tl.clips if self.tl else []):
+        for i, (c, tr) in enumerate(self.rows):
             x = 6 + i * CELL - self.x0
             if x < -CELL or x > self.width():
                 continue
@@ -56,15 +60,17 @@ class ClipStrip(QWidget):
             p.drawRoundedRect(box, 3, 3)
             p.setPen(QColor(T.TEXT))
             p.drawText(box, Qt.AlignmentFlag.AlignCenter, f"{i + 1:02d}")
-            p.drawText(QRectF(x + 33, 5, 80, 18), Qt.AlignmentFlag.AlignVCenter, timecode(c.src_in, m.fps or 25 if m else 25, 0))
+            if self.names is None:
+                p.drawText(QRectF(x + 33, 5, 80, 18), Qt.AlignmentFlag.AlignVCenter, timecode(c.src_in, m.fps or 25 if m else 25, 0))
             p.setPen(QColor(T.DIM))
-            p.drawText(QRectF(x + PIC_W - 24, 5, 22, 18), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight, "V1")
-            pic, r = self.thumbs(c.asset, c.src_in), QRectF(x, 27, PIC_W, PIC_H)
+            if self.names is None:
+                p.drawText(QRectF(x + PIC_W - 24, 5, 22, 18), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight, tr)
+            pic, r = self.thumbs(c.asset, c.src_in) if c.asset else None, QRectF(x, 27, PIC_W, PIC_H)
             clip = QPainterPath()
             clip.addRoundedRect(r, 4, 4)
             p.save()
             p.setClipPath(clip)
-            p.fillRect(r, QColor("#000000"))
+            p.fillRect(r, QColor("#000000" if c.asset else "#8d7fb0"))
             if pic:
                 k = min(PIC_W / pic.width(), PIC_H / pic.height())
                 w, h = pic.width() * k, pic.height() * k
@@ -74,12 +80,12 @@ class ClipStrip(QWidget):
                 p.setPen(QPen(QColor(T.RED if on else "#c9c9cd"), 2))
                 p.drawRoundedRect(r.adjusted(1, 1, -1, -1), 4, 4)
             p.setPen(QColor("#ffffff" if on else T.DIM))
-            name = m.path.replace("\\", "/").rsplit("/", 1)[-1] if m else c.asset
+            name = m.path.replace("\\", "/").rsplit("/", 1)[-1] if m else (self.names or {}).get(c.id) or c.asset or "Adjustment Clip"
             p.drawText(QRectF(x, 103, PIC_W, 18), Qt.AlignmentFlag.AlignVCenter, p.fontMetrics().elidedText(name, Qt.TextElideMode.ElideRight, PIC_W))
 
     def _at(self, e):
         i = int((e.position().x() + self.x0 - 6) // CELL)
-        return self.tl.clips[i].id if self.tl and 0 <= i < len(self.tl.clips) else None
+        return self.rows[i][0].id if 0 <= i < len(self.rows) else None
 
     def mousePressEvent(self, e):  # noqa: N802
         i = self._at(e)
@@ -96,7 +102,7 @@ class ClipStrip(QWidget):
 
     def wheelEvent(self, e):  # noqa: N802
         d = e.angleDelta().y() or e.angleDelta().x()
-        top = max(0, len(self.tl.clips) * CELL + 12 - self.width()) if self.tl else 0
+        top = max(0, len(self.rows) * CELL + 12 - self.width())
         self.x0 = min(max(self.x0 - d, 0), top)
         self.update()
 

@@ -7,10 +7,11 @@ from __future__ import annotations
 
 import os
 import subprocess
-import urllib.request
 from functools import lru_cache
 from pathlib import Path
 from typing import Iterator
+
+from .fetch import fetch
 
 from pydantic import BaseModel
 
@@ -65,7 +66,7 @@ def _yunet_path() -> str | None:
     try:
         dest.parent.mkdir(parents=True, exist_ok=True)
         tmp = dest.with_suffix(".part")
-        urllib.request.urlretrieve(YUNET_URL, tmp)
+        fetch(YUNET_URL, tmp)
         if tmp.stat().st_size < 100_000:  # pagină de eroare, nu model
             tmp.unlink()
             return None

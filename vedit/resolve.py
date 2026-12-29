@@ -79,7 +79,7 @@ def to_fcpxml(tl: Timeline, assets: dict, project: str) -> str:
         seq_fmt["name"] = f"FFVideoFormat1080p{round(tl.fps or 25)}"
     ET.SubElement(res, "format", **seq_fmt)
 
-    used = [c.asset for c in tl.clips] + [b.asset for b in tl.broll]
+    used = [c.asset for c in tl.clips] + [b.asset for b in tl.broll if not b.adjust]
     used += [tl.music.asset] if tl.music else []
     used += [tl.narration.asset] if tl.narration else []
     ref: dict[str, str] = {}
@@ -145,6 +145,8 @@ def to_fcpxml(tl: Timeline, assets: dict, project: str) -> str:
 
     if parents:
         for b in tl.broll:
+            if b.adjust:                                   # FCPXML n-are un echivalent pentru Adjustment Clip
+                continue
             el, off = attach(b.start)
             ET.SubElement(el, "asset-clip", ref=ref[b.asset], lane="1", name=f"{b.id} · {Path(assets[b.asset].path).name}",
                           offset=_t(off, frame), start=_t(b.src_in, frame), duration=_t(b.duration, frame),
@@ -361,7 +363,7 @@ def apply_fcpxml(tl: Timeline, parsed: dict, assets: dict) -> str:
 
     if parsed["broll"] or tl.broll:
         olds = {(b.asset, round(b.src_in, 1)): b for b in tl.broll}
-        out = []
+        out = [b for b in tl.broll if b.adjust]
         for i, b in enumerate(parsed["broll"]):
             prev = olds.get((b["asset"], round(b["src_in"], 1)))
             nb = prev.model_copy(deep=True) if prev else BRoll(id=f"b{i + 1}", **b)

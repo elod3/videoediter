@@ -164,7 +164,7 @@ def test_window_timeline_with_mouse(win):
     assert len(w.p.tl.clips) == 3
     w.b_sel.click()
     QTest.mouseClick(tv, Qt.MouseButton.LeftButton, pos=QPoint(x(0.25), rows["V1"]))
-    assert tv.sel == ("clip", "c0") and w.inspector.cid == "c0"
+    assert tv.sel == ("clip", "c0") and w.inspector.i == "c0"
     w._delete()
     assert len(w.p.tl.clips) == 2
     w._history("undo")

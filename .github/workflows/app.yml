@@ -26,14 +26,15 @@ jobs:
       - run: pyinstaller --noconfirm packaging/vedit-app.spec
       - name: Probă (Linux)
         if: runner.os == 'Linux'
-        run: VEDIT_SELFTEST_LOG=$PWD/log.txt xvfb-run -a dist/vedit/vedit --selftest || (cat log.txt; exit 1)
+        run: VEDIT_SELFTEST_NET=1 VEDIT_SELFTEST_LOG=$PWD/log.txt xvfb-run -a dist/vedit/vedit --selftest || (cat log.txt; exit 1)
       - name: Probă (macOS)
         if: runner.os == 'macOS'
-        run: VEDIT_SELFTEST_LOG=$PWD/log.txt dist/vedit.app/Contents/MacOS/vedit --selftest || (cat log.txt; exit 1)
+        run: VEDIT_SELFTEST_NET=1 VEDIT_SELFTEST_LOG=$PWD/log.txt dist/vedit.app/Contents/MacOS/vedit --selftest || (cat log.txt; exit 1)
       - name: Probă (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
+          $env:VEDIT_SELFTEST_NET = "1"
           $env:VEDIT_SELFTEST_LOG = "$PWD\log.txt"
           $p = Start-Process dist\vedit\vedit.exe --selftest -Wait -PassThru
           Get-Content log.txt
@@ -46,3 +47,16 @@ jobs:
           else tar czf vedit-${{ matrix.name }}.tar.gz -C dist vedit; fi
       - uses: actions/upload-artifact@v4
         with: { name: "vedit-${{ matrix.name }}", path: "vedit-${{ matrix.name }}.*" }
+  release:                                  # doar la tag și doar dacă au trecut probele pe toate trei sistemele
+    if: startsWith(github.ref, 'refs/tags/app-v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: files, merge-multiple: true }
+      - run: gh release create "$GITHUB_REF_NAME" files/* --title "vedit ${GITHUB_REF_NAME#app-v}" --notes-file packaging/release.md
+        env:
+          GH_TOKEN: ${{ github.token }}

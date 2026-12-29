@@ -45,11 +45,23 @@ def chain(g) -> list[str]:
         if kinds[i] != "out":
             out.append(i)
         i = feeds.get((i, "in")) or feeds.get((i, "bg"))
-    return out[::-1]
+    return out[::-1] if i else []              # fir tăiat: nimic nu ajunge de la intrare la ieșire
+
+
+def near(a, b, q, far=6.0) -> bool:
+    """Punctul `q` e pe segmentul a-b (fără capete, care sunt porturile)."""
+    d = b - a
+    n = d.x() ** 2 + d.y() ** 2
+    if n < 1:
+        return False
+    k = ((q.x() - a.x()) * d.x() + (q.y() - a.y()) * d.y()) / n
+    p = a + d * min(max(k, 0), 1)
+    end = 7 / n ** .5
+    return end < k < 1 - end and (p.x() - q.x()) ** 2 + (p.y() - q.y()) ** 2 < far ** 2
 
 
 def is_empty(g) -> bool:
-    return all(n["type"] in ("in", "out") or (n["type"] == "grade" and not n["params"]) for n in g["nodes"]) and len(g["nodes"]) <= 3
+    return all(n["type"] in ("in", "out") or (n["type"] == "grade" and not n["params"]) for n in g["nodes"]) and len(g["nodes"]) <= 3 and (len(g["nodes"]) < 3 or bool(chain(g)))
 
 
 def live_stages(g):
@@ -58,16 +70,18 @@ def live_stages(g):
     run, stages, owner = [], [], []
     for i in ids:
         n = get(g, i)
-        if n["type"] != "grade" or n["anim"]:
+        if n["type"] != "grade":
             off.append(CATALOG[n["type"]]["label"])
             continue
         if grade.val(n["params"], "q_blur") and grade.val(n["params"], "q_on"):
             off.append("blur pe cheie")
-        run.append((i, n["params"]))
+        if grade.temporal(n["params"]):
+            off.append("Motion Effects")
+        run.append((i, {**n["params"], "_anim": n["anim"]} if n["anim"] else n["params"]))
     for i, p in run:
-        if grade.neutral(p) and not (grade.keyed(p) and grade.val(p, "on")):
+        if not grade.val(p, "on") or (grade.neutral(p) and not grade.keyed(p)):
             continue
-        if stages and not grade.keyed(p) and not grade.keyed(stages[-1][-1]):
+        if stages and not grade.alone(p) and not grade.alone(stages[-1][-1]):
             stages[-1].append(p)
             owner[-1].append(i)
         else:
@@ -90,6 +104,9 @@ def insert_after(g, after: str | None, kind="grade", params=None) -> str:
             e["src"] = i
     g["nodes"].append(node(i, kind, copy.deepcopy(params)))
     g["edges"].append(edge(src, i))
+    out = next(n["id"] for n in g["nodes"] if n["type"] == "out")
+    if all(e["dst"] != out for e in g["edges"]):        # firul spre ieșire era tăiat
+        g["edges"].append(edge(i, out))
     return i
 
 
@@ -126,6 +143,7 @@ def layout(g) -> dict[str, tuple[int, int]]:
 class NodeView(QWidget):
     selected = Signal(str)
     action = Signal(str, str)     # (ce, nodul)
+    wired = Signal()              # firele s-au schimbat cu mouse-ul
 
     def __init__(self):
         super().__init__()
@@ -134,6 +152,9 @@ class NodeView(QWidget):
         self.g, self.sel, self.zoom, self.hand = None, None, 1.0, False
         self.pics: dict[str, QImage] = {}          # imaginea care iese din fiecare nod
         self.pan, self._last = QPointF(0, 0), None
+        self.hint = "Niciun clip sub playhead"
+        self._over, self._pull = None, None        # firul de sub mouse; firul tras: (nodul, capătul)
+        self.setMouseTracking(True)
 
     def load(self, g, sel):
         self.g, self.sel = g, sel
@@ -178,18 +199,19 @@ class NodeView(QWidget):
             p.drawLine(0, y, self.width(), y)
         if not self.g:
             p.setPen(QColor(T.DIM))
-            p.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, "Niciun clip sub playhead")
+            p.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, self.hint)
             return
         R = self._rects()
         up = lambda r: r.top() + r.height() * .3  # noqa: E731
         low = lambda r: r.top() + r.height() * .73  # noqa: E731
         ends = {n["id"] for n in self.g["nodes"] if n["type"] in ("in", "out")}
         for e in self.g["edges"]:
-            a, b, mask = R[e["src"]], R[e["dst"]], e["port"] == "mask"
-            s = QPointF(a.right() + (0 if e["src"] in ends else 10), a.center().y() if e["src"] in ends else up(a))
-            d = QPointF(b.left() - (0 if e["dst"] in ends else 10), b.center().y() if e["dst"] in ends else low(b) if mask else up(b))
-            p.setPen(QPen(QColor("#4aa8e8" if mask else "#8a8a8e"), 1.5))
-            p.drawLine(s, d)
+            hot = e == self._over
+            p.setPen(QPen(QColor("#ff6a5a" if hot else "#4aa8e8" if e["port"] == "mask" else "#8a8a8e"), 2.4 if hot else 1.5))
+            p.drawLine(self._from(R, e["src"]), self._to(R, e["dst"], e["port"]))
+        if self._pull:
+            p.setPen(QPen(QColor("#ffffff"), 1.5))
+            p.drawLine(self._from(R, self._pull[0]), self._pull[1])
         num = {i: k + 1 for k, i in enumerate(chain(self.g))}
         for n in self.g["nodes"]:
             i, r = n["id"], R[n["id"]]
@@ -242,21 +264,88 @@ class NodeView(QWidget):
     def _hit(self, q):
         return next((i for i, r in self._rects().items() if r.contains(q) and get(self.g, i)["type"] not in ("in", "out")), None)
 
+    def _end(self, i):
+        return get(self.g, i)["type"] in ("in", "out")
+
+    def _from(self, R, i):
+        """Portul de ieșire al unui nod."""
+        r = R[i]
+        return QPointF(r.right(), r.center().y()) if self._end(i) else QPointF(r.right() + 7, r.top() + r.height() * .3)
+
+    def _to(self, R, i, port="in"):
+        r = R[i]
+        return QPointF(r.left(), r.center().y()) if self._end(i) else QPointF(r.left() - 7, r.top() + r.height() * (.73 if port == "mask" else .3))
+
+    def _wire_at(self, q):
+        R = self._rects()
+        if any(r.contains(q) for r in R.values()):
+            return None
+        return next((e for e in self.g["edges"] if near(self._from(R, e["src"]), self._to(R, e["dst"], e["port"]), q)), None)
+
+    def _drop(self, i, q):
+        """Firul tras din ieșirea lui `i`, lăsat pe un nod sau pe intrarea lui."""
+        R = self._rects()
+        hit = next(((n["id"], port) for n in self.g["nodes"] if n["id"] != i for port in CATALOG[n["type"]]["inputs"]
+                    if (self._to(R, n["id"], port) - q).manhattanLength() < 16), None)
+        hit = hit or next(((n["id"], CATALOG[n["type"]]["inputs"][0]) for n in self.g["nodes"] if n["id"] != i and CATALOG[n["type"]]["inputs"] and R[n["id"]].contains(q)), None)
+        if not hit:
+            return
+        rows = [e for e in self.g["edges"] if (e["dst"], e["port"]) != hit]
+        feeds, todo, seen = {}, [i], set()
+        for e in rows:
+            feeds.setdefault(e["dst"], []).append(e["src"])
+        while todo:                                    # un nod nu poate ajunge înapoi în el însuși
+            j = todo.pop()
+            if j == hit[0]:
+                return
+            if j not in seen:
+                seen.add(j)
+                todo += feeds.get(j, [])
+        self.g["edges"] = [*rows, edge(i, *hit)]
+        self.wired.emit()
+
     def mousePressEvent(self, e):  # noqa: N802
         i = self._hit(e.position()) if self.g else None
+        if self.g and e.button() == Qt.MouseButton.LeftButton and not self.hand:
+            R, q = self._rects(), e.position()
+            port = next((n["id"] for n in self.g["nodes"] if n["type"] != "out" and (self._from(R, n["id"]) - q).manhattanLength() < 10), None)
+            if port:
+                self._pull = (port, q)
+                return
+            cut = self._wire_at(q)
+            if cut:                                    # clic pe fir: se desface, ca în Resolve
+                self.g["edges"].remove(cut)
+                self._over = None
+                self.update()
+                self.wired.emit()
+                return
         if i and not self.hand:
             self.selected.emit(i)
         elif e.button() in (Qt.MouseButton.LeftButton, Qt.MouseButton.MiddleButton):
             self._last = e.position()
 
     def mouseMoveEvent(self, e):  # noqa: N802
+        if self._pull:
+            self._pull = (self._pull[0], e.position())
+            self.update()
+            return
+        if self._last is None and self.g:
+            over = self._wire_at(e.position())
+            if over != self._over:
+                self._over = over
+                self.setCursor(Qt.CursorShape.PointingHandCursor if over else Qt.CursorShape.ArrowCursor)
+                self.update()
         if self._last is not None:
             self.pan += e.position() - self._last
             self._last = e.position()
             self.update()
 
-    def mouseReleaseEvent(self, _):  # noqa: N802
+    def mouseReleaseEvent(self, e):  # noqa: N802
         self._last = None
+        if self._pull:
+            (i, _), self._pull = self._pull, None
+            self._drop(i, e.position())
+            self.update()
 
     def mouseDoubleClickEvent(self, e):  # noqa: N802
         if self.g and not self._hit(e.position()):

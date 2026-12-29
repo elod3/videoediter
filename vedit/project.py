@@ -91,9 +91,14 @@ class Project(EditOps):
         except Exception:
             self.s.timeline = snapshot  # operație eșuată => starea rămâne neatinsă
             raise
+        was = self.s.history, self.s.future
         self.s.history = (self.s.history + [snapshot])[-MAX_HISTORY:]
         self.s.future = []
-        self.save()
+        try:
+            self.save()
+        except OSError:                 # disc plin sau fără drept de scriere: pe ecran rămâne ce e și pe disc
+            self.s.timeline, (self.s.history, self.s.future) = snapshot, was
+            raise
 
     def _ripple(self, old: Timeline, new: Timeline) -> None:
         """Suprapunerile urmează tăieturile (timeline.ripple). Subtitrările făcute din transcript se refac exact,
@@ -435,7 +440,7 @@ class Project(EditOps):
             return shots[j][0], shots[j][1]
 
         with self.edit() as tl:
-            tl.clips, tl.captions, tl.broll = [], [], []
+            tl.clips, tl.captions, tl.broll, tl.audio = [], [], [], []
             for a, b in slots:
                 s, st = pick(b - a)
                 c = tl.add_clip(s, st, min(st + (b - a), self._asset(s).duration))
@@ -1027,7 +1032,7 @@ class Project(EditOps):
                 if not lo <= ts <= hi:
                     continue
                 t_tl = c.tl_at(s, ts)
-                if any(b.mode == "full" and b.start <= t_tl < b.end for b in tl.broll):
+                if any(b.mode == "full" and not b.adjust and b.start <= t_tl < b.end for b in tl.broll):
                     continue  # acolo se vede B-roll-ul, nu vorbitorul
                 for f in faces:
                     if f["w"] <= 0.04:
@@ -1415,7 +1420,7 @@ class Project(EditOps):
 
     def credits(self) -> list[str]:
         """Creditele cerute de licențele materialelor folosite în montaj (muzică CC BY etc.)."""
-        used = {c.asset for c in self.tl.clips} | {b.asset for b in self.tl.broll}
+        used = {c.asset for c in self.tl.clips} | {b.asset for b in self.tl.broll if not b.adjust} | {x.asset for x in self.tl.audio}
         if self.tl.music:
             used.add(self.tl.music.asset)
         return sorted({m["credit"] for a, m in self.s.meta.items() if a in used and m.get("credit")})
@@ -1562,7 +1567,7 @@ class Project(EditOps):
         from .timeline import SFX_KINDS
 
         used = {c.asset for c in tl.clips} | {c.angle for c in tl.clips if c.angle} \
-            | {a for c in tl.clips if c.split for a in c.split.angles} | {x.asset for x in tl.broll} \
+            | {a for c in tl.clips if c.split for a in c.split.angles} | {x.asset for x in tl.broll if not x.adjust} | {x.asset for x in tl.audio} \
             | {x.kind for x in tl.sfx if x.kind not in SFX_KINDS} | set(tl.stabilized) | set(tl.voice) | set(tl.grades) | set(tl.inputs) \
             | set(tl.mattes) | set(tl.face_masks) | {c.bg.value for c in tl.clips if c.bg and c.bg.mode == "asset"}
         if tl.music:
@@ -1570,7 +1575,9 @@ class Project(EditOps):
         from .nodes import media_assets
 
         for c in tl.clips:
-            used |= media_assets(c.nodes)
+            used |= media_assets(c.nodes) | media_assets(c.fusion)
+        for b in tl.broll:
+            used |= media_assets(b.nodes)
         return sorted(used - set(self.s.assets))
 
     # ---------- livrare ----------
@@ -1703,12 +1710,15 @@ class Project(EditOps):
         return c, va, self.tl.angle_time(c, va, st)
 
     def clip_frame(self, cid: str, t: float = 0.0, graph: dict | None = None, view: str | None = None,
-                   max_side: int = 640) -> bytes:
+                   max_side: int = 640, proxy: tuple[str, float, int] | None = None, fusion: bool = False) -> bytes:
         """Un cadru JPEG din clip, cu încadrarea, efectele și nodurile lui, la `t` secunde de la începutul clipului.
         `graph` (opțional): un graf de noduri încă nesalvat (editorul de noduri / pagina de culoare);
-        `view`: id-ul nodului a cărui ieșire o vrei (ca în Fusion, cu „1” pe un nod)."""
+        `view`: id-ul nodului a cărui ieșire o vrei (ca în Fusion, cu „1” pe un nod);
+        `proxy`: (fișier mic cu culoarea de intrare deja aplicată, timpul din el, latura scurtă), din aplicație;
+        `fusion`: `graph` e compoziția Fusion, deci clipul intră în ea fără efectele de după."""
         import subprocess
 
+        from . import grade
         from .ff import FFError, ffmpeg_bin
         from .nodes import compile_graph
         from .render import ASSETS, _even, _frame, _fx, _lut, media_path
@@ -1729,6 +1739,11 @@ class Project(EditOps):
         t = min(max(t, 0.0), c.body - 0.02)
         st = tl.angle_time(c, aid, c.src_at(t))
         inputs = ["-ss", f"{max(st, 0):.3f}", "-i", media_path(tl, aid, m)]
+        look = _lut(tl, aid)
+        if proxy:
+            q = proxy[2] / max(min(m.width, m.height), 1)
+            m = m.model_copy(update={"width": _even(m.width * q), "height": _even(m.height * q)})
+            inputs, look = ["-ss", f"{max(proxy[1], 0):.3f}", "-i", proxy[0]], ""
 
         def media(mid: str, offset: float) -> str:
             if mid not in self.s.assets or not self.s.assets[mid].has_video:
@@ -1738,10 +1753,14 @@ class Project(EditOps):
                            "-i", media_path(tl, mid, mm)])
             return f"{inputs.count('-i') - 1}:v"
 
-        plain = c.model_copy(update={"nodes": None, "anim": None})
+        plain = c.model_copy(update={"nodes": None, "anim": None, **({"fusion": None, "ofx": []} if fusion else {})})
         # keyframe-urile sunt în timpul sursei: lanțul de aici începe la momentul ales din clip
-        nodes = compile_graph(g, "p", W, H, fps=tl.fps, view=view, src0=c.src_at(t), rate=c.speed, media=media)
-        chain = _lut(tl, aid) + _frame(tl, plain, m, W, H) + _fx(plain, W, H) + nodes
+        one = grade.STILL.set(True)
+        try:
+            nodes = compile_graph(g, "p", W, H, fps=tl.fps, view=view, src0=c.src_at(t), rate=c.speed, media=media)
+        finally:
+            grade.STILL.reset(one)
+        chain = look + _frame(tl, plain, m, W, H) + _fx(plain, W, H) + nodes
         cmd = [ffmpeg_bin(), "-hide_banner", "-nostdin", *inputs,
                # JPEG-ul se citește mereu ca BT.601 plin; montajul e BT.709: fără conversie culorile ies false
                "-filter_complex", f"[0:v]{chain},scale=in_color_matrix=bt709:in_range=tv:out_color_matrix=bt601:"
@@ -2042,11 +2061,52 @@ class Project(EditOps):
         cv2.imwrite(str(out), sheet)
         return out
 
+    # ---------- fișiere mutate sau șterse ----------
+    def offline(self) -> dict[str, str]:
+        """Filmările, pozele și sunetele care nu mai sunt pe disc: {id: calea veche}."""
+        return {a: m.path for a, m in self.s.assets.items() if not os.path.isfile(m.path)}
+
+    def relink(self, folder: str) -> tuple[list[str], list[str]]:
+        """Caută după nume, în folder și în ce e sub el, fișierele lipsă. Întoarce (găsite, cele care tot lipsesc)."""
+        from .probe import probe
+
+        gone = self.offline()
+        want = {re.split(r"[\\/]", path)[-1].casefold() for path in gone.values()}
+        have: dict[str, list[str]] = {}
+        for root, _, files in os.walk(folder):
+            for f in files:
+                if f.casefold() in want:
+                    have.setdefault(f.casefold(), []).append(os.path.join(root, f))
+        good = []
+        for a, path in gone.items():
+            old = self.s.assets[a]
+            for f in sorted(have.get(re.split(r"[\\/]", path)[-1].casefold(), [])):
+                try:
+                    new = probe(f)
+                except Exception:  # noqa: BLE001 - alt fișier cu același nume, stricat: se încearcă următorul
+                    continue
+                if (new.duration or 0) >= (old.duration or 0) - .5 and new.has_video == old.has_video and new.has_audio == old.has_audio:
+                    self.s.assets[a] = old.model_copy(update={"path": os.path.abspath(f)})
+                    good.append(a)
+                    break
+        if good:
+            self.save()
+        return good, [a for a in gone if a not in good]
+
+    def _need_files(self) -> None:
+        tl, gone = self.tl, self.offline()
+        used = {a for c in tl.clips for a in (c.asset, c.angle) if a} | {b.asset for b in tl.broll if not b.adjust} | {x.asset for x in tl.audio}
+        used |= {x.asset for x in (tl.music, tl.narration) if x}
+        names = [re.split(r"[\\/]", gone[a])[-1] for a in gone if a in used]
+        if names:
+            raise ValueError(f"lipsesc de pe disc: {', '.join(names[:5])}{' …' if len(names) > 5 else ''}. Din File > Relink Media alegi folderul în care sunt acum.")
+
     # ---------- output ----------
     def render(self, preview: bool = True, name: str | None = None) -> dict:
         name = name or ("preview" if preview else "final")
         if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", name):
             raise ValueError("nume render: doar litere, cifre, _ și -")
+        self._need_files()
         with status.job(self.dir.name, name):  # pentru indicatorul din notch (tahoe)
             status.update(phase="mattes")
             self.ensure_mattes()  # clipuri noi pe un asset cu mască: doar bucățile lor lipsă
@@ -2090,7 +2150,7 @@ class Project(EditOps):
         cap_top, cap_bottom = compose.caption_band(tl.caption_style)  # banda de text (~2 rânduri), normalizat
         for c, start in cropped[::step][:max_points]:
             t = start + c.body / 2
-            if any(b.mode == "full" and b.start <= t < b.end for b in tl.broll):
+            if any(b.mode == "full" and not b.adjust and b.start <= t < b.end for b in tl.broll):
                 continue  # acolo se vede B-roll-ul, nu vorbitorul
             va = c.angle or c.asset
             m = self._asset(va)

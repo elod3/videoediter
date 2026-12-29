@@ -28,8 +28,9 @@ import os
 import subprocess
 import sys
 import time
-import urllib.request
 from pathlib import Path
+
+from .fetch import fetch
 
 import numpy as np
 
@@ -97,7 +98,7 @@ def model_dir(name: str, download: bool = True) -> Path:
         url, sha = files[n]
         tmp = d / f".{n}.part"
         try:
-            urllib.request.urlretrieve(f"{HF}/{url}", tmp)
+            fetch(f"{HF}/{url}", tmp)
         except OSError as e:
             tmp.unlink(missing_ok=True)
             raise ListenError(f"nu pot descărca modelul {name} ({e}); pune fișierele în {d}") from e
