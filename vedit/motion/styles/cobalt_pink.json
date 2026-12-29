@@ -1,0 +1,51 @@
+{
+ "name": "cobalt_pink",
+ "label": "Cobalt + roz bombon",
+ "about": "Combinație neobișnuită care oprește scroll-ul: fond #0B0E3D, accent #2B3DFF, text #FFFFFF. Un singur accent pe cadru, al doilea (#FF8FC7) doar pentru o cifră sau un cuvânt. Font de titlu: Syne.",
+ "font_display": "Syne",
+ "weight_display": 800,
+ "font_body": "Inter Tight",
+ "weight_body": 500,
+ "font_accent": "Playfair Display",
+ "font_huge": "League Gothic",
+ "font_script": "Kaushan Script",
+ "text_case": "none",
+ "tracking": -0.02,
+ "line_height": 0.98,
+ "colors": {
+  "ink": "#FFFFFF",
+  "muted": "rgba(255,255,255,.7)",
+  "accent": "#2B3DFF",
+  "accent2": "#FF8FC7",
+  "panel": "#0B0E3D",
+  "bg": "#0B0E3D",
+  "bg2": "#0B0E3D",
+  "line": "rgba(127,127,127,.2)"
+ },
+ "ease_in": "0.22,1,0.36,1",
+ "ease_out": "0.8,0,0.9,0",
+ "ease_pop": "0.3,1.6,0.6,1",
+ "dur_in": 0.32,
+ "dur_out": 0.18,
+ "stagger": 0.025,
+ "blur_in": 2.6,
+ "radius": 3,
+ "shadow": 0.35,
+ "grain": 0.0,
+ "mark": "color",
+ "panels": false,
+ "density": {
+  "intro_per_min": 24,
+  "body_per_min": 12
+ },
+ "sfx": {
+  "in": "swipe",
+  "pop": "click",
+  "chapter": "impact"
+ },
+ "captions": "word_pop",
+ "font_special": "Playfair Display",
+ "font_caption": "Inter Tight",
+ "tempo": "hyper",
+ "posterize": 0
+}

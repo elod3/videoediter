@@ -1,0 +1,53 @@
+{
+ "name": "forest_gold",
+ "label": "Verde de pădure + galben cald (forest_lime cu subtitrări galbene)",
+ "about": "Combinație neobișnuită care oprește scroll-ul: fond #0F2A1D, accent #C6F432, text #F4EFE3. Un singur accent pe cadru, al doilea (#F4EFE3) doar pentru o cifră sau un cuvânt. Font de titlu: Bricolage Grotesque.",
+ "font_display": "Bricolage Grotesque",
+ "weight_display": 800,
+ "font_body": "Inter Tight",
+ "weight_body": 500,
+ "font_accent": "Playfair Display",
+ "font_huge": "League Gothic",
+ "font_script": "Kaushan Script",
+ "text_case": "none",
+ "tracking": -0.02,
+ "line_height": 0.98,
+ "colors": {
+  "ink": "#F4EFE3",
+  "muted": "rgba(244,239,227,.7)",
+  "accent": "#FFC83D",
+  "accent2": "#F4EFE3",
+  "panel": "#0F2A1D",
+  "bg": "#0F2A1D",
+  "bg2": "#0F2A1D",
+  "line": "rgba(127,127,127,.2)"
+ },
+ "ease_in": "0.22,1,0.36,1",
+ "ease_out": "0.8,0,0.9,0",
+ "ease_pop": "0.3,1.6,0.6,1",
+ "dur_in": 0.32,
+ "dur_out": 0.18,
+ "stagger": 0.025,
+ "blur_in": 2.6,
+ "radius": 3,
+ "shadow": 0.35,
+ "grain": 0.0,
+ "mark": "color",
+ "panels": false,
+ "density": {
+  "intro_per_min": 24,
+  "body_per_min": 12
+ },
+ "sfx": {
+  "in": "swipe",
+  "pop": "click",
+  "chapter": "impact"
+ },
+ "captions": "word_pop",
+ "font_special": "Playfair Display",
+ "font_caption": "Inter Tight",
+ "tempo": "hyper",
+ "posterize": 0,
+ "caption_ink": "#FFC83D",
+ "caption_say": "#FFFFFF"
+}
