@@ -21,7 +21,7 @@ import time
 from pathlib import Path
 
 from .. import status
-from .engines import EXTERNAL
+from .engines import EXTERNAL, ensure, kit
 
 HERE = Path(__file__).parent
 BLOCKS = HERE / "blocks"
@@ -44,8 +44,9 @@ class MotionError(RuntimeError):
     pass
 
 
-def chrome_bin() -> str:
-    env = os.environ.get("VEDIT_CHROME")
+def chrome_bin(auto: bool = False) -> str:
+    """Chromium-ul omului sau cel pus de vedit; cu auto=True îl și descarcă dacă nu e niciunul."""
+    env = os.environ.get("VEDIT_CHROME") or kit("chrome")
     if env:
         return env
     for name in ("chromium", "chromium-browser", "google-chrome-stable", "google-chrome", "chrome"):
@@ -55,7 +56,12 @@ def chrome_bin() -> str:
     mac = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
     if os.path.exists(mac):
         return mac
-    raise MotionError("nu găsesc Chromium/Chrome (setează VEDIT_CHROME)")
+    if auto:
+        try:
+            return ensure("chrome")
+        except (RuntimeError, OSError) as e:
+            raise MotionError(f"nu găsesc Chromium și nu l-am putut descărca: {e}") from e
+    raise MotionError("nu găsesc Chromium/Chrome (setează VEDIT_CHROME sau `vedit-engines install chrome`)")
 
 
 class _Pipe:
@@ -65,7 +71,7 @@ class _Pipe:
         self.prof = tempfile.mkdtemp(prefix="vedit_chrome_")
         r_ours, w_chrome = os.pipe()   # Chrome scrie pe fd 4 -> noi citim r_ours
         r_chrome, w_ours = os.pipe()   # noi scriem -> Chrome citește pe fd 3
-        args = [chrome_bin(), "--headless=new", "--remote-debugging-pipe", f"--user-data-dir={self.prof}",
+        args = [chrome_bin(auto=True), "--headless=new", "--remote-debugging-pipe", f"--user-data-dir={self.prof}",
                 "--no-first-run", "--no-default-browser-check", "--disable-gpu", "--hide-scrollbars",
                 "--mute-audio", "--disable-extensions", "--disable-background-networking", "--disable-sync",
                 "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost", "--allow-file-access-from-files",
@@ -89,8 +95,18 @@ class _Pipe:
         # ce scrie Chromium la erori rămâne în profil: dacă se oprește, mesajul spune de ce
         self.log = os.path.join(self.prof, "chrome.log")
         with open(self.log, "wb") as err:
-            self.proc = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                         stderr=err, preexec_fn=fds, close_fds=False)
+            if os.name == "nt":          # Windows n-are fd 3/4: Chromium primește direct cele două capete, ca numere
+                import msvcrt
+
+                ends = [msvcrt.get_osfhandle(r_chrome), msvcrt.get_osfhandle(w_chrome)]
+                for h in ends:
+                    os.set_handle_inheritable(h, True)
+                args.insert(-1, "--remote-debugging-io-pipes={},{}".format(*ends))
+                self.proc = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=err,
+                                             startupinfo=subprocess.STARTUPINFO(lpAttributeList={"handle_list": ends}))
+            else:
+                self.proc = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                             stderr=err, preexec_fn=fds, close_fds=False)
         os.close(r_chrome)
         os.close(w_chrome)
         self.r = os.fdopen(r_ours, "rb", buffering=0)

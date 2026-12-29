@@ -28,6 +28,8 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from .engines import ensure, kit
+
 HERE = Path(__file__).resolve().parent
 AE = HERE / "ae"
 FONT_DIRS = [HERE / "fonts", HERE.parent / "fonts"]
@@ -53,7 +55,7 @@ class EffectCraftError(RuntimeError):
     pass
 
 
-def cli() -> str:
+def cli(auto: bool = False) -> str:
     """Calea lui effectcraft-cli: VEDIT_EFFECTCRAFT, apoi cea mai nouă versiune din ~/.local/opt, apoi PATH."""
     env = os.environ.get("VEDIT_EFFECTCRAFT")
     if env:
@@ -68,13 +70,15 @@ def cli() -> str:
     found = sorted(glob.glob(os.path.expanduser("~/.local/opt/effectcraft-*/bin/effectcraft-cli")), key=ver)
     if found:
         return found[-1]
-    on_path = shutil.which("effectcraft-cli")
+    on_path = kit("effectcraft") or shutil.which("effectcraft-cli")
     if on_path:
         return on_path
-    raise EffectCraftError(
-        "lipsește EffectCraft (blocurile ae_*): descarcă effectcraft-<versiune>-linux-x86_64.tar.gz de pe "
-        "github.com/storytold/effectcraft/releases, verifică SHA256SUMS.txt și dezarhivează-l în ~/.local/opt "
-        "(sau pune calea lui effectcraft-cli în VEDIT_EFFECTCRAFT)")
+    if auto:
+        try:
+            return ensure("effectcraft")
+        except (RuntimeError, OSError) as e:
+            raise EffectCraftError(f"lipsește EffectCraft (blocurile ae_*) și nu l-am putut descărca: {e}") from e
+    raise EffectCraftError("lipsește EffectCraft (blocurile ae_*): `vedit-engines install effectcraft`")
 
 
 def available() -> bool:
@@ -171,7 +175,7 @@ def script_for(block: str, params: dict, style: dict, width: int, height: int, f
 
 def _run(args: list[str], cwd: Path, timeout: float) -> str:
     try:
-        r = subprocess.run([cli(), *args], cwd=cwd, env=_env(), capture_output=True, text=True, timeout=timeout,
+        r = subprocess.run([cli(auto=True), *args], cwd=cwd, env=_env(), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout,
                            check=False)
     except subprocess.TimeoutExpired as e:
         raise EffectCraftError(f"EffectCraft n-a terminat în {timeout:.0f} s ({args[0]})") from e

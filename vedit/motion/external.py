@@ -9,6 +9,7 @@ agentului; `gd_project` / `hf_project` = un proiect de pe disc, randat fără s�
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import sys
@@ -168,6 +169,7 @@ def _hyperframes(job: dict, work: Path, frames: int, only: int) -> None:
     from .engine import RUNTIME, RUNTIME3D, chrome_bin
 
     exe, P = en.ensure("hyperframes"), job["params"]
+    node, chrome = en.node(), chrome_bin(auto=True)
     page, args = work / "page", []
     if job["block"] == "hf_project":
         src = Path(P["path"]).expanduser().resolve()
@@ -192,11 +194,11 @@ def _hyperframes(job: dict, work: Path, frames: int, only: int) -> None:
     a, b = (only / fps, (only + 1) / fps) if only >= 0 else (0, frames / fps)
     raw = work / "raw"
     log = en.run_boxed(
-        ["node", exe, "render", str(page), "--format", "png-sequence", "-o", str(raw), "-f", f"{fps:g}",
+        [node, exe, "render", str(page), "--format", "png-sequence", "-o", str(raw), "-f", f"{fps:g}",
          "--start", f"{a:.5f}", "--end", f"{b:.5f}", "--workers", "2", "--no-browser-gpu", *args], work,
-        [Path(exe).parents[3]],
-        {"HYPERFRAMES_NO_TELEMETRY": "1", "DO_NOT_TRACK": "1", "HYPERFRAMES_BROWSER_PATH": chrome_bin(),
-         "PRODUCER_HEADLESS_SHELL_PATH": chrome_bin(), "HYPERFRAMES_RENDER_LOCK": "off"},
+        [Path(exe).parents[3], Path(node).resolve().parents[0 if os.name == "nt" else 1], Path(chrome).resolve().parent],
+        {"HYPERFRAMES_NO_TELEMETRY": "1", "DO_NOT_TRACK": "1", "HYPERFRAMES_BROWSER_PATH": chrome,
+         "PRODUCER_HEADLESS_SHELL_PATH": chrome, "HYPERFRAMES_RENDER_LOCK": "off"},
         max(180.0, frames * 3.0))
     bad = [x.strip() for x in log.splitlines() if re.search(r"pageerror|Uncaught|ReferenceError|TypeError|SyntaxError", x)]
     if bad:

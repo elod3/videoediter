@@ -10,6 +10,9 @@
 Se descarcă din Releases și nu cere Python sau ffmpeg. Panoul Agent folosește chiar aplicația. Dacă lucrezi și cu
 Claude Code din terminal, apasă o dată Help > Connect Claude Code, ca amândoi să meargă pe aceeași versiune.
 
+Aplicația anunță versiunile noi și se actualizează din butonul Update. Blender, Godot, Hyperframes, EffectCraft și
+Chromium nu sunt în pachet: se descarcă la prima folosire sau din Help > Motion Engines.
+
 ## Ai primit vedit? Începe aici (Mac sau Linux)
 
 1. Instalează Claude Code: în Terminal, `curl -fsSL https://claude.ai/install.sh | bash`, apoi `claude`

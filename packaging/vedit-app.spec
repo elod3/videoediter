@@ -5,6 +5,7 @@ import sys
 from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, collect_submodules
 
 datas = collect_data_files("vedit", excludes=["**/sonniss_catalog.json.gz"])
+datas += collect_data_files("vedit", include_py_files=True, includes=["motion/bl/*.py"])      # le rulează Blender, nu vedit
 datas += [(os.path.join(os.path.dirname(SPECPATH), "skills"), "skills")]      # le citește agentul
 libs = []
 for name in ("faster_whisper", "ctranslate2", "onnxruntime", "piper_tts", "piper", "certifi"):      # subtitrări, voiceover, fețe: merg la oricine, fără pip
@@ -25,5 +26,5 @@ exe = EXE(pyz, a.scripts, [("X utf8", None, "OPTION")],   # Windows: fișierele 
           exclude_binaries=True, name="vedit", console=False)
 coll = COLLECT(exe, a.binaries, a.datas, name="vedit")
 if sys.platform == "darwin":
-    app = BUNDLE(coll, name="vedit.app", bundle_identifier="ro.vedit.app", version="0.2.0",
+    app = BUNDLE(coll, name="vedit.app", bundle_identifier="ro.vedit.app", version="0.2.1",
                  info_plist={"NSHighResolutionCapable": True, "LSMinimumSystemVersion": "12.0"})

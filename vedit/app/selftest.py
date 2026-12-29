@@ -23,9 +23,10 @@ def run() -> int:
     if f := os.environ.get("VEDIT_SELFTEST_LOG"):
         run.stacks = open(f + ".fire", "w")  # noqa: SIM115 - rămâne deschis cât ține proba
         faulthandler.dump_traceback_later(int(os.environ.get("VEDIT_SELFTEST_MAX", 720)), exit=True, file=run.stacks)
-    from .main import Main, _quiet_windows, make_app
+    from .main import Main, make_app
+    from .quiet import quiet_windows
 
-    _quiet_windows()
+    quiet_windows()
     with tempfile.TemporaryDirectory(prefix="vedit probă ", ignore_cleanup_errors=True) as d:   # spațiu + diacritice
         os.environ["VEDIT_HOME"] = d
         log = Path(os.environ.get("VEDIT_SELFTEST_LOG", Path(d) / "log.txt"))
@@ -197,4 +198,80 @@ def deep(d: Path) -> list[str]:
             if "test" not in words:
                 raise RuntimeError(f"am auzit: {words!r}")
         step("voiceover și subtitrări", talk)
+        engines(step)
+        if getattr(sys, "frozen", False):
+            step("actualizarea aplicației", lambda: updating(d))
     return bad
+
+
+def engines(step) -> None:
+    """Fiecare motor de animație: instalat ca din Help > Motion Engines, apoi un cadru adevărat."""
+    import cv2
+    import numpy as np
+
+    from .. import motion as mo
+    from ..motion import engine
+    from .engines_dialog import ROWS, have, install
+
+    half = '<div style="position:absolute;left:0;top:0;width:50%;height:100%;background:rgba(255,255,255,.5)"></div>'
+    blocks = {"chrome": [("headline", {"text": "Test rapid"})], "effectcraft": [("ae_title_3d", {"word": "TEST"})],
+              "hyperframes": [("hf_script", {"code": half})], "godot": [("gd_confetti", {})],
+              "blender": [("bl_title_3d", {"word": "TEST"}), ("bl_script", {"code": "camera()\ntext('TEST', material=mat('emit', 'ink'))"})]}
+    style = mo.resolve_style(next(iter(mo.styles_list())))
+
+    def frame(b, params):
+        mo.validate(b, params, 2.0, {})
+        png = engine.still(b, params, style, 270, 480, 2.0, 1.0)
+        a = cv2.imdecode(np.frombuffer(png, np.uint8), cv2.IMREAD_UNCHANGED)[..., 3]
+        if a.shape != (480, 270) or not a.any() or a.min() == 255:
+            raise RuntimeError(f"cadru greșit: {a.shape}, alfa {a.min()}-{a.max()}")
+
+    for k, name, *_ in ROWS:
+        def put(k=k):
+            install(k, lambda s: None)
+            if not have(k):
+                raise RuntimeError("s-a instalat, dar nu e găsit")
+        step(f"instalat {name}", put)
+        for b, params in blocks[k]:
+            step(f"{name}: {b}", lambda b=b, params=params: frame(b, params))
+
+
+def updating(d: Path) -> None:
+    """O copie a aplicației („versiunea veche”) se actualizează dintr-o arhivă, prin chiar pașii din aplicație."""
+    import hashlib
+    import shutil
+    import subprocess
+    import tarfile
+
+    from . import update as u
+
+    mac = sys.platform == "darwin"
+    base = d / "Aplicații" / ("vedit.app" if mac else "vedit")
+    shutil.copytree(u.root(), base, symlinks=True)
+    mark = base / ("Contents/Resources" if mac else "_internal") / "vechi.txt"
+    mark.write_text("vechi", encoding="utf-8")
+    mine = u._side(base) / "al omului.txt"
+    mine.write_text("x", encoding="utf-8")
+    arch = d / u.ASSET
+    if mac:
+        subprocess.run(["ditto", "-c", "-k", "--keepParent", str(u.root()), str(arch)], check=True)
+    elif sys.platform == "win32":
+        shutil.make_archive(str(arch.with_suffix("")), "zip", u.root().parent, u.root().name)
+    else:
+        with tarfile.open(arch, "w:gz", compresslevel=1) as t:
+            t.add(u.root(), "vedit")
+    with open(arch, "rb") as f:
+        rel = {"version": "9.9.9", "url": arch.as_uri(), "sha": hashlib.file_digest(f, "sha256").hexdigest()}
+    app = u.prepare(rel, base)
+    u.BUSY.clear()
+    arch.unlink()
+    old = subprocess.Popen([str(u._exe(base)), "--mcp"], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=u._env())
+    threading.Timer(4, old.kill).start()               # versiunea veche e încă pornită când începe schimbul
+    threading.Thread(target=old.wait, daemon=True).start()
+    r = subprocess.run([str(u._exe(app)), "--finish-update", str(old.pid), str(base)], env=u._env() | {"VEDIT_UPDATE_QUIET": "1"}, timeout=240, check=False)
+    if r.returncode or mark.exists() or not mine.exists():
+        raise RuntimeError(f"schimbul n-a mers: cod {r.returncode}, vechi {mark.exists()}, fișierul omului {mine.exists()}")
+    subprocess.run([str(u._exe(base)), "--version"], env=u._env(), check=True, timeout=120)
+    u.clean(base)
+    if (u._side(base) / u.OLD).exists() or (u._side(base) / u.NEW).exists():
+        raise RuntimeError("au rămas fișiere de la actualizare")

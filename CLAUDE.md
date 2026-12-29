@@ -37,6 +37,8 @@ Exemple de cum arată: `skills/color-theory`, `skills/sound-theory` (surse + mă
 | `vedit/ff.py`, `probe.py` | găsirea/rularea ffmpeg și ffprobe (`VEDIT_FFMPEG`, `VEDIT_FFPROBE`) |
 | `vedit/fetch.py` | descărcarea modelelor, reluată de unde a rămas; orice model nou se descarcă prin ea |
 | `vedit/app/connect.py` | Help > Connect Claude Code: Claude Code din terminal pornește `vedit --mcp` din aplicație, nu instalarea veche; folderul implicit de proiecte |
+| `vedit/app/update.py` | Update din aplicație: citește release-urile `app-v*`, verifică suma dată de GitHub, iar schimbul îl face versiunea nouă, din `.vedit-nou`, cu `--finish-update <pid> <folder>`; fișierele vechi stau în `.vedit-vechi` până merge. Numele arhivelor din release (`ASSET`) nu se schimbă: versiunile instalate le caută așa |
+| `vedit/motion/engines.py` `KIT` | Chromium, Node și EffectCraft cu versiune și SHA256 fixate, descărcate la nevoie (ca Godot și Blender); Help > Motion Engines (`engines_dialog.py`). Orice motor nou intră și în `selftest.engines` |
 | `vedit/app/selftest.py` | `vedit --selftest`: formate, tranziții, titluri, efecte, export, cu bibliotecile din pachet; `VEDIT_SELFTEST_NET=1` și voiceover + transcriere |
 | `Project.offline` / `relink` | fișiere mutate: roșu „Media Offline”, File > Relink Media; `render` refuză cu numele lor |
 | `vedit/analyze.py` | liniști, tăieturi de scenă, loudness, cadre negre, contact sheet |

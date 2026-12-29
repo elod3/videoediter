@@ -41,6 +41,7 @@ from .keyframes import Keyframes
 from .library import GENERATORS, TRANS, Effects, title_of
 from .peek import Peek
 from .player import Player
+from .quiet import quiet_windows
 from .source import Bar, Source
 from .strip import MiniTimeline
 from .timelineview import TimelineView, asset_mime, timecode
@@ -304,6 +305,7 @@ class Main(QMainWindow):
         self.setMinimumSize(min(1180, room.width()), min(700, room.height() - 60))
         self.setAcceptDrops(True)
         self.bus, self.p, self.lib, self.player = Bus(), None, None, None
+        self.engine_jobs, self.engine_lock = {}, threading.Lock()      # motoarele de animație care se instalează acum
         self.pics: dict[tuple, QPixmap | None] = {}
         self._rec = None           # înregistrarea de voce pornită: (microfonul, de unde, numele lui)
         self.photo = None
@@ -533,6 +535,7 @@ class Main(QMainWindow):
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(0)
         lay.addWidget(self._toolbar(media))
+        lay.addWidget(self._news())
         self.wide = QSplitter()                  # paginile și, în dreapta lor, agentul: rămâne deschis de la o pagină la alta
         self.wide.setHandleWidth(1)
         self.wide.setChildrenCollapsible(False)
@@ -840,6 +843,80 @@ class Main(QMainWindow):
         menu = mb.addMenu("Help")
         add("Keyboard Shortcuts", "Ctrl+Alt+K", self.shortcuts)
         add("Connect Claude Code", None, self.connect_claude)
+        add("Motion Engines...", None, self.engines)
+        add("Check for Updates", None, lambda: self.check_update(True))
+
+    def engines(self):
+        from .engines_dialog import EnginesDialog
+
+        EnginesDialog(self).show()
+
+    # ---------- versiunea nouă ----------
+    def _news(self) -> QWidget:
+        """Bara care apare sub cea de sus când există o versiune mai nouă."""
+        self.news, self.news_text = QWidget(objectName="row"), QLabel("")
+        row = QHBoxLayout(self.news)
+        row.setContentsMargins(14, 6, 10, 6)
+        row.addWidget(self.news_text, 1)
+        self.news_go = QPushButton("Update", objectName="main")
+        self.news_go.clicked.connect(self.update_app)
+        notes, later = QPushButton("Release Notes"), QPushButton("Later")
+        notes.clicked.connect(lambda: self.release and QDesktopServices.openUrl(QUrl(self.release["page"])))
+        later.clicked.connect(self.news.hide)
+        self.news_later = later
+        for b in (notes, later, self.news_go):
+            row.addWidget(b)
+        self.news.hide()
+        self.release, self.updating = None, False
+        return self.news
+
+    def check_update(self, asked=False):
+        from . import update
+
+        def then(r, err):
+            if self.updating:
+                return
+            if r and (asked or not self.release or r["version"] != self.release["version"]):      # „Later” ține până la următoarea pornire
+                self.release = r
+                self.news_text.setText(f"A apărut vedit {r['version']}. Ai versiunea {update.__version__}.")
+                self.news.show()
+            elif asked:
+                self.say("Nu pot vedea versiunile noi: verifică internetul." if err else "Ai cea mai nouă versiune.")
+
+        self.bus.run(update.check, then)
+
+    def update_app(self):
+        from . import update
+
+        if not update.packaged():
+            QDesktopServices.openUrl(QUrl(self.release["page"]))
+            return
+        if self.rendering or self.swarm.busy() or self.agent.working() or self._rec:
+            return self.say("Întâi lasă agenții și randările să termine, apoi actualizează.")
+        rel, base, now = self.release, update.root(), {"say": "Pornesc descărcarea…"}
+        self.updating = True
+        self.news_go.setEnabled(False)
+        self.news_later.setEnabled(False)
+        tick = QTimer(self, interval=250)
+        tick.timeout.connect(lambda: self.news_text.setText(now["say"]))
+        tick.start()
+
+        def then(app, err):
+            tick.stop()
+            self.updating = False
+            self.news_go.setEnabled(True)
+            self.news_later.setEnabled(True)
+            if err:
+                self.news_text.setText(str(err)[:200])
+                return
+            self.news_text.setText(f"vedit {rel['version']} e pregătit.")
+            if QMessageBox.question(self, "vedit", f"vedit {rel['version']} e pregătit. Aplicația se închide și se redeschide singură. Acum?") != QMessageBox.StandardButton.Yes:
+                return
+            if self.close():
+                update.hand_over(app, base)
+                QApplication.quit()
+
+        self.bus.run(lambda: update.prepare(rel, base, lambda s: now.update(say=s)), then)
 
     def connect_claude(self):
         from .agent import find_claude
@@ -2343,23 +2420,8 @@ def make_app(argv=None) -> QApplication:
     return app
 
 
-def _quiet_windows():
-    """Pe Windows, fiecare ffmpeg pornit dintr-o aplicație cu fereastră ar deschide o consolă neagră."""
-    if sys.platform != "win32":
-        return
-    import subprocess
-
-    base = subprocess.Popen.__init__
-
-    def init(self, *a, **k):
-        k["creationflags"] = k.get("creationflags", 0) | 0x08000000      # CREATE_NO_WINDOW
-        base(self, *a, **k)
-
-    subprocess.Popen.__init__ = init
-
-
 def main():
-    _quiet_windows()
+    quiet_windows()
     app = make_app()
 
     def crash(kind, e, tb):
@@ -2377,6 +2439,16 @@ def main():
     sys.excepthook = crash
     w = Main()
     w.showMaximized()
+    from . import update
+
+    if update.packaged():
+        threading.Timer(30, update.clean, [update.root()]).start()        # după ce s-a închis și cel care a făcut schimbul
+        QTimer.singleShot(4000, w.check_update)
+        again = QTimer(w, interval=6 * 3600 * 1000)
+        again.timeout.connect(w.check_update)
+        again.start()
+    if err := os.environ.pop("VEDIT_UPDATE_ERROR", ""):
+        w.say(err)
     if len(sys.argv) > 1:
         w.open(sys.argv[1])
     else:

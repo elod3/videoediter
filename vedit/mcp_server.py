@@ -883,7 +883,7 @@ def assets3d_add(project: str, file: str, name: str, title: str, author: str, li
 
 @tool
 def engines_setup(action: str = "status") -> str:
-    """Motoarele din spatele blocurilor gd_* și hf_*. action: status, install godot sau install hyperframes (versiuni
+    """Motoarele din spatele blocurilor gd_* și hf_*. action: status, install godot, install hyperframes, install effectcraft (ae_*) sau install chrome (versiuni
     și sume fixate; primul bloc le instalează oricum singur). Godot-ul lui vedit e separat de cel instalat de om."""
     from .motion import engines
 

@@ -7,11 +7,11 @@ import urllib.error
 import urllib.request
 
 
-def fetch(url: str, dst, tries: int = 5) -> None:
+def fetch(url: str, dst, tries: int = 5, progress=None) -> None:
     part = f"{dst}.dl"
     for k in range(tries):
         have = os.path.getsize(part) if os.path.exists(part) else 0
-        req = urllib.request.Request(url, headers={"Range": f"bytes={have}-"} if have else {})
+        req = urllib.request.Request(url, headers={"User-Agent": "vedit"} | ({"Range": f"bytes={have}-"} if have else {}))
         try:
             with urllib.request.urlopen(req, timeout=60) as r:  # noqa: S310 (URL-uri fixe)
                 more = r.status == 206
@@ -19,6 +19,8 @@ def fetch(url: str, dst, tries: int = 5) -> None:
                 with open(part, "ab" if more else "wb") as f:
                     while b := r.read(1 << 18):
                         f.write(b)
+                        if progress:
+                            progress(f.tell(), want)
             if want and os.path.getsize(part) < want:
                 raise OSError("descărcarea s-a întrerupt")
             os.replace(part, dst)

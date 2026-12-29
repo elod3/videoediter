@@ -258,3 +258,9 @@ def test_assets3d_rules(tmp_path, monkeypatch):
     assert (tmp_path / "scans" / "stejar_arm.jpg").exists()
     with pytest.raises(SourceError, match="material de bază"):
         a3.add(tmp_path, tmp_path / "m.zip", "oak", "Oak", "Q", "CC0", "https://x.y/z")
+
+
+def test_kit_is_pinned_for_every_system_we_ship():
+    for name, (ver, plats) in en.KIT.items():
+        assert set(plats) == {"linux-x64", "macos-arm64", "windows-x64"}, name
+        assert all(ver in url and url.startswith("https://") and re.fullmatch(r"[0-9a-f]{64}", sha) for url, sha, _ in plats.values())

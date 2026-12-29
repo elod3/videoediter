@@ -197,7 +197,7 @@ def _run(exe: str, work: Path, mode: str, timeout: float, read: list[str]) -> No
     env["BLENDER_USER_CONFIG"] = env["BLENDER_USER_SCRIPTS"] = str(work / ".blender")
     try:
         r = subprocess.run(_wrap(cmd, work, exe, read), cwd=work, env=env, capture_output=True, text=True,
-                           timeout=timeout, check=False)
+                           encoding="utf-8", errors="replace", timeout=timeout, check=False)
     except subprocess.TimeoutExpired as e:
         raise BlenderError(f"Blender n-a terminat în {timeout:.0f} s") from e
     if r.returncode != 0:
