@@ -9,6 +9,7 @@ import math
 import os
 import re
 import shutil
+from .imgio import imread, imwrite
 
 import numpy as np
 from pathlib import Path
@@ -854,7 +855,7 @@ class EditOps:
         for t in tiles[1:]:
             row += [gap, t]
         out = self.dir / "renders" / f"blender_{scene}.png"
-        cv2.imwrite(str(out), np.hstack(row))
+        imwrite(str(out), np.hstack(row))
         return f"{out} (scena {scene} la {', '.join(f'{t:g}' for t in times)} s; gri = transparent)"
 
     def blender_undo(self, scene: str) -> str:
@@ -1241,7 +1242,7 @@ class EditOps:
                          str(jpg)], timeout=60)
                 except FFError:
                     continue
-                bgr = cv2.imread(str(jpg))
+                bgr = imread(str(jpg))
                 if bgr is None:
                     continue
                 faces = det(bgr)
@@ -1480,7 +1481,7 @@ class EditOps:
             where = f"cadrul de la {at:.2f}s"
         else:
             where = Path(path).name
-        bgr = cv2.imread(path)
+        bgr = imread(path)
         if bgr is None:
             raise ValueError(f"nu e o imagine: {Path(path).name}")
         try:
@@ -1507,8 +1508,8 @@ class EditOps:
                            [g.start + 0.6 * (g.end - g.start) for g in tl.graphics] +
                            [x.start + 0.5 * (x.end - x.start) for x in tl.texts])
             at = marks[0] if marks else tl.duration / 2
-        full = cv2.imread(self.frame_at(at, "framecheck"))
-        clean = cv2.imread(self.frame_at(at, "framecheck_bare", bare=True))
+        full = imread(self.frame_at(at, "framecheck"))
+        clean = imread(self.frame_at(at, "framecheck_bare", bare=True))
         if full is None or clean is None:
             raise RuntimeError(f"cadrul de la {at:.2f}s nu s-a putut citi")
         r = framecheck.read(full, clean, get_detector()(clean), platform)

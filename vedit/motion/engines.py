@@ -18,6 +18,7 @@ import tempfile
 import time
 import zipfile
 from pathlib import Path
+from ..imgio import imwrite
 
 from .. import blender_setup as bs
 from .blender import sandbox_ok
@@ -133,7 +134,7 @@ def pack_material(maps: dict[str, bytes], name: str, folder: Path) -> None:
     grey = [cv2.resize(img[k], (w, h)) if k in img else np.full((h, w), d, np.uint8)
             for k, d in (("metal", 0), ("rough", 200), ("ao", 255))]      # OpenCV scrie BGR
     for part, x in (("nor", img["nor"]), ("arm", cv2.merge(grey)), ("diff", img["diff"])):
-        cv2.imwrite(str(folder / f"{name}_{part}.jpg"), x, [cv2.IMWRITE_JPEG_QUALITY, 94])
+        imwrite(str(folder / f"{name}_{part}.jpg"), x, [cv2.IMWRITE_JPEG_QUALITY, 94])
 
 
 def scans_dir() -> Path:

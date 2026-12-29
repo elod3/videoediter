@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import tempfile
 from contextvars import ContextVar
+from .imgio import imwrite
 
 from .captions import fonts_dir, to_ass
 from .ff import ffmpeg_bin, run
@@ -315,7 +316,9 @@ def _join(tl: Timeline, W: int = 1080) -> list[str]:
         gv, ga = labels[g]
         nv, na = ("vc", "ac") if g == len(groups) - 1 else (f"xv{g}", f"xa{g}")
         base = PRO_TRANSITIONS.get(tr.type, tr.type)
-        out.append(f"[{v}][{gv}]xfade=transition={base}:duration={tr.duration:.3f}:"
+        # squeeze: un cadru fix la capătul tranziției înseamnă 0/0 în ffmpeg, iar pe Windows ffmpeg cade cu totul
+        dur = tr.duration + (.0001 if base.startswith("squeeze") else 0)
+        out.append(f"[{v}][{gv}]xfade=transition={base}:duration={dur:.4f}:"
                    f"offset={starts[groups[g][0]]:.3f}[{nv}]")
         out.append(f"[{a}][{ga}]acrossfade=d={tr.duration:.3f}:c1=tri:c2=tri[{na}]")
         v, a = nv, na
@@ -423,7 +426,7 @@ def _leak_frames(d, W: int, H: int, fps: float, dur: float):
         b = np.exp(-(((x - 1.1 + .9 * t) / .26) ** 2 + ((y - .8) / .45) ** 2)) * .7
         al = np.clip((a + b) * np.sin(np.pi * t), 0, 1) * .92
         img = np.dstack([40 + 90 * a, 120 + 110 * a, np.full_like(a, 255), al * 255])      # BGRA
-        cv2.imwrite(str(d / f"{k:05d}.png"), cv2.resize(np.clip(img, 0, 255).astype(np.uint8), (W, H), interpolation=cv2.INTER_CUBIC))
+        imwrite(str(d / f"{k:05d}.png"), cv2.resize(np.clip(img, 0, 255).astype(np.uint8), (W, H), interpolation=cv2.INTER_CUBIC))
     return d
 
 
@@ -441,7 +444,7 @@ def studio_png(path: str, W: int, H: int, color: str) -> None:
     img = c[None, None, :] * (light * floor)[..., None]
     if c.mean() > 150:  # pe fundal deschis lumina „arde” spre alb, ca un fundal de studio
         img = img + (255 - img) * np.clip(light - 1, 0, 1)[..., None] * 1.5
-    cv2.imwrite(path, np.clip(img, 0, 255).astype(np.uint8))
+    imwrite(path, np.clip(img, 0, 255).astype(np.uint8))
 
 
 def motion_frames(tl: Timeline, assets: dict[str, MediaInfo], W: int, H: int, jobs: list | None = None):

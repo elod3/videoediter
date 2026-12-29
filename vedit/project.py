@@ -12,6 +12,7 @@ import re
 import shutil
 from contextlib import contextmanager
 from pathlib import Path
+from .imgio import imread, imwrite
 
 import numpy as np
 from pydantic import BaseModel
@@ -1851,8 +1852,8 @@ class Project(EditOps):
                 raw = Path(wd, "frame.png")
                 run(["-y", "-ss", f"{st:.3f}", "-i", os.path.abspath(m.path), "-frames:v", "1", "-vf", vf,
                      "-update", "1", str(raw)], cwd=wd)
-                frame = cv2.imread(str(raw))
-                cv2.imwrite(str(Path(wd, "bg.png")), sticker_background(frame))
+                frame = imread(str(raw))
+                imwrite(str(Path(wd, "bg.png")), sticker_background(frame))
                 behind = title.strip() and not title_front
                 if title.strip():  # titlul uriaș pe fundal, apoi persoana peste el: textul trece prin spatele ei
                     Path(wd, "title.ass").write_text(title_ass(tl, title, tl.width, tl.height,
@@ -1861,13 +1862,13 @@ class Project(EditOps):
                 if behind:
                     run(["-y", "-i", "bg.png", "-vf", f"ass=filename=title.ass:fontsdir={fonts_dir(tl, wd)}",
                          "-frames:v", "1", "-update", "1", "bgt.png"], cwd=wd)
-                bg = cv2.imread(str(Path(wd, "bgt.png" if behind else "bg.png")))
+                bg = imread(str(Path(wd, "bgt.png" if behind else "bg.png")))
                 if title.strip() and title_front:  # persoana umple cadrul: titlul vine peste ea, să se citească
-                    cv2.imwrite(str(Path(wd, "st.png")), sticker_thumbnail(frame, bg))
+                    imwrite(str(Path(wd, "st.png")), sticker_thumbnail(frame, bg))
                     run(["-y", "-i", "st.png", "-vf", f"ass=filename=title.ass:fontsdir={fonts_dir(tl, wd)}",
                          "-frames:v", "1", "-update", "1", str(out)], cwd=wd)
                 else:
-                    cv2.imwrite(str(out), sticker_thumbnail(frame, bg))
+                    imwrite(str(out), sticker_thumbnail(frame, bg))
             else:
                 run(["-y", "-ss", f"{st:.3f}", "-i", os.path.abspath(m.path), "-frames:v", "1", "-vf", vf + title_vf,
                      "-update", "1", str(out)], cwd=wd)
@@ -1995,7 +1996,7 @@ class Project(EditOps):
 
         lo, hi = self.TITLE_BANDS[fmt]
         scale = self.TITLE_SCALE[fmt] * (1.15 if style == "sticker" else 1.0)
-        img = cv2.imread(image)
+        img = imread(image)
         if style == "sticker" and img is not None:  # titlul trece prin spatele persoanei: alegem rândul cel mai liber
             try:
                 from .segment import matte_image
@@ -2038,7 +2039,7 @@ class Project(EditOps):
         feed_w = {"youtube": 360, "cover": 200, "feed": 300}
         tiles = []
         for im in images:
-            img = cv2.imread(str(self.dir / im["file"]))
+            img = imread(str(self.dir / im["file"]))
             w = feed_w[im["format"]]
             h = int(img.shape[0] * w / img.shape[1])
             small = cv2.resize(img, (w, h), interpolation=cv2.INTER_AREA)
@@ -2058,7 +2059,7 @@ class Project(EditOps):
         width = max(r.shape[1] for r in rows)
         rows = [np.hstack([r, np.full((r.shape[0], width - r.shape[1], 3), 24, np.uint8)]) for r in rows]
         sheet = np.vstack([np.vstack([r, np.full((12, width, 3), 24, np.uint8)]) for r in rows])
-        cv2.imwrite(str(out), sheet)
+        imwrite(str(out), sheet)
         return out
 
     # ---------- fișiere mutate sau șterse ----------

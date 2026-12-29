@@ -32,3 +32,14 @@ def test_connect_replaces_the_old_server_and_keeps_a_copy(tmp_path):
     assert f"mcp add --scope user vedit -e VEDIT_HOME={home} -- {sys.executable}" in log.read_text()
     with pytest.raises(RuntimeError, match="nu e instalat"):
         C.connect(None, home)
+
+
+def test_pictures_in_folders_with_diacritics(tmp_path):
+    import numpy as np
+
+    from vedit.imgio import imread, imwrite
+
+    f = tmp_path / "Ștefan ăîâț" / "poză.png"
+    f.parent.mkdir()
+    x = np.arange(48, dtype=np.uint8).reshape(4, 4, 3)
+    assert imwrite(f, x) and (imread(f) == x).all() and imread(tmp_path / "nu.png") is None

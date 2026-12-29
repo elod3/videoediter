@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from .imgio import imwrite
 
 FRAMES = ("rounded", "phone", "laptop")
 
@@ -62,7 +63,7 @@ def assets(kind: str, g: dict) -> dict:
     out = {"mask": root / f"{key}.mask.png", "shadow": root / f"{key}.shadow.png",
            "frame": root / f"{key}.frame.png" if kind != "rounded" else None}
     if not out["mask"].exists():
-        cv2.imwrite(str(out["mask"]), _rounded_alpha(g["sw"], g["sh"], max(g["sr"], 1)))
+        imwrite(str(out["mask"]), _rounded_alpha(g["sw"], g["sh"], max(g["sr"], 1)))
     pad = int(max(g["w"], g["h"]) * 0.08)
     if not out["shadow"].exists():  # umbră moale sub toată rama
         r = int(min(g["w"], g["h"]) * (0.17 if kind == "phone" else 0.07 if kind == "rounded" else 0.03))
@@ -72,7 +73,7 @@ def assets(kind: str, g: dict) -> dict:
         a = np.roll(a, int(pad * 0.35), axis=0)
         rgba = np.zeros(a.shape + (4,), np.uint8)
         rgba[..., 3] = (a.astype(np.float32) * 0.55).astype(np.uint8)
-        cv2.imwrite(str(out["shadow"]), rgba)
+        imwrite(str(out["shadow"]), rgba)
     if out["frame"] is not None and not out["frame"].exists():
         from .motion import still
 
@@ -85,6 +86,6 @@ def assets(kind: str, g: dict) -> dict:
         hole[g["sy"]:g["sy"] + g["sh"], g["sx"]:g["sx"] + g["sw"]] = _rounded_alpha(g["sw"], g["sh"], max(g["sr"], 1))
         black = img[..., :3].max(2) <= 2   # ecranul e #000; insula (#050505) rămâne
         img[..., 3] = np.where((hole > 127) & black, 0, img[..., 3])
-        cv2.imwrite(str(out["frame"]), img)
+        imwrite(str(out["frame"]), img)
     out["pad"] = pad
     return out

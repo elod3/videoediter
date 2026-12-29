@@ -14,6 +14,7 @@ import shutil
 import sys
 import tempfile
 from pathlib import Path
+from ..imgio import imread
 
 from . import blender as bl
 from . import engines as en
@@ -220,7 +221,7 @@ def _render(job: dict, work: Path, only: int = -1) -> Path:
         raise EngineError(f"{job['block']}: {len(got)} cadre din {want}")
     import cv2
 
-    h, w = cv2.imread(str(got[0]), cv2.IMREAD_UNCHANGED).shape[:2]
+    h, w = imread(str(got[0]), cv2.IMREAD_UNCHANGED).shape[:2]
     if (w, h) != (job["width"], job["height"]):
         raise EngineError(f"{job['block']}: cadrele au {w}x{h}, montajul are {job['width']}x{job['height']}")
     return work / "frames"
