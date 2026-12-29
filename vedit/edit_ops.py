@@ -258,7 +258,7 @@ class EditOps:
 
     def stabilize(self, aid: str, smoothing: int = 15, off: bool = False) -> str:
         """Stabilizare vidstab în două treceri; fișierul stabilizat se folosește la randare în locul sursei."""
-        from .ff import has_filter, run
+        from .ff import FFError, has_filter, run
 
         m = self._asset(aid)
         if not m.has_video:
@@ -275,15 +275,21 @@ class EditOps:
             src = os.path.abspath(m.path)
             tmp = cache / f".{out.name}"
             enc = ["-c:v", "libx264", "-preset", "medium", "-crf", "17", "-pix_fmt", "yuv420p", "-c:a", "copy"]
-            if has_filter("vidstabdetect"):
-                trf = f"{aid}.trf"
-                run(["-y", "-i", src, "-vf", f"vidstabdetect=shakiness=6:accuracy=12:result={trf}", "-f", "null", "-"],
-                    cwd=str(cache))
-                vf = f"vidstabtransform=input={trf}:smoothing={smoothing}:zoom=0:optzoom=1,unsharp=5:5:0.6"
-            else:  # ffmpeg fără libvidstab: deshake (o trecere, mai puțin lin, dar funcționează oriunde)
-                r = 32 if smoothing < 30 else 64  # rx/ry: multipli de 16, maxim 64
-                vf = f"deshake=rx={r}:ry={r}:edge=mirror,unsharp=5:5:0.6"
-            run(["-y", "-i", src, "-vf", vf, *enc, str(tmp)], cwd=str(cache))
+            r = 32 if smoothing < 30 else 64  # rx/ry: multipli de 16, maxim 64
+            simple = f"deshake=rx={r}:ry={r}:edge=mirror,unsharp=5:5:0.6"      # o trecere, mai puțin lin, dar merge oriunde
+            trf = f"{aid}.trf"
+            # ascii întâi: ffmpeg-ul de Mac din pachet nu-și poate citi fișierul binar; cele vechi nu știu opțiunea
+            for form in ("fileformat=ascii:", "") if has_filter("vidstabdetect") else ():
+                try:
+                    run(["-y", "-i", src, "-vf", f"vidstabdetect=shakiness=6:accuracy=12:{form}result={trf}", "-f", "null", "-"],
+                        cwd=str(cache))
+                    run(["-y", "-i", src, "-vf", f"vidstabtransform=input={trf}:smoothing={smoothing}:zoom=0:optzoom=1,unsharp=5:5:0.6",
+                         *enc, str(tmp)], cwd=str(cache))
+                    break
+                except FFError:
+                    continue
+            else:
+                run(["-y", "-i", src, "-vf", simple, *enc, str(tmp)], cwd=str(cache))
             tmp.replace(out)
         with self.edit() as tl:
             tl.stabilized[aid] = str(out.resolve())

@@ -90,7 +90,7 @@ def deep(d: Path) -> list[str]:
             fn()
         except Exception as e:  # noqa: BLE001 - se adună toate, nu se oprește la prima
             text = str(e).strip()
-            bad.append(f"{name}: {type(e).__name__} {text[-300:]}")
+            bad.append(f"{name}: {type(e).__name__} {text[-1500:]}")
 
     def film(p, name):
         r = p.render(preview=True, name=name)
