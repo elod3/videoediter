@@ -17,6 +17,7 @@ import tempfile
 from pathlib import Path
 from ..imgio import imread
 
+from .. import ff
 from . import blender as bl
 from . import engines as en
 from .engines import EngineError
@@ -170,6 +171,7 @@ def _hyperframes(job: dict, work: Path, frames: int, only: int) -> None:
 
     exe, P = en.ensure("hyperframes"), job["params"]
     node, chrome = en.node(), chrome_bin(auto=True)
+    ffmpeg, ffprobe = ff.ffmpeg_bin(), ff.ffprobe_bin() or en.ensure("ffprobe")
     page, args = work / "page", []
     if job["block"] == "hf_project":
         src = Path(P["path"]).expanduser().resolve()
@@ -196,8 +198,8 @@ def _hyperframes(job: dict, work: Path, frames: int, only: int) -> None:
     log = en.run_boxed(
         [node, exe, "render", str(page), "--format", "png-sequence", "-o", str(raw), "-f", f"{fps:g}",
          "--start", f"{a:.5f}", "--end", f"{b:.5f}", "--workers", "2", "--no-browser-gpu", *args], work,
-        [Path(exe).parents[3], Path(node).resolve().parents[0 if os.name == "nt" else 1], Path(chrome).resolve().parent],
-        {"HYPERFRAMES_NO_TELEMETRY": "1", "DO_NOT_TRACK": "1", "HYPERFRAMES_BROWSER_PATH": chrome,
+        [Path(exe).parents[3], Path(node).resolve().parents[0 if os.name == "nt" else 1], *(Path(x).resolve().parent for x in (chrome, ffmpeg, ffprobe))],
+        {"HYPERFRAMES_FFMPEG_PATH": ffmpeg, "HYPERFRAMES_FFPROBE_PATH": ffprobe, "HYPERFRAMES_NO_TELEMETRY": "1", "DO_NOT_TRACK": "1", "HYPERFRAMES_BROWSER_PATH": chrome,
          "PRODUCER_HEADLESS_SHELL_PATH": chrome, "HYPERFRAMES_RENDER_LOCK": "off"},
         max(180.0, frames * 3.0))
     bad = [x.strip() for x in log.splitlines() if re.search(r"pageerror|Uncaught|ReferenceError|TypeError|SyntaxError", x)]

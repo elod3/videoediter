@@ -25,8 +25,9 @@ def install(name: str, log) -> None:
         bs.install(log=log)
         return
     en.install(name, log)
-    if name == "hyperframes" and not en.kit("chrome"):
-        en.install("chrome", log)
+    if name == "hyperframes":
+        for x in ("chrome", "ffprobe"):
+            en.install(x, log)
     if name == "godot":
         log("descarc materialele")
         en.ensure_scans()

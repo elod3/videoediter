@@ -53,11 +53,16 @@ def hyperframes_dir() -> Path:
 
 
 # Restul uneltelor, tot cu versiune și sumă fixate: nume -> (versiune, platformă -> (URL, SHA256, executabilul din arhivă))
-_CR, _ND, _EC = "159.0.8154.112", "26.15.1", "0.13.0"
+_CR, _ND, _EC, _FP = "159.0.8154.112", "26.15.1", "0.13.0", "6.1.1"
 _CRU = f"https://storage.googleapis.com/chrome-for-testing-public/{_CR}"
 _NDU = f"https://nodejs.org/dist/v{_ND}/node-v{_ND}"
 _ECU = f"https://github.com/storytold/effectcraft/releases/download/v{_EC}/effectcraft"
+_FPU = f"https://github.com/eugeneware/ffmpeg-static/releases/download/b{_FP}/ffprobe"
 KIT = {
+    "ffprobe": (_FP, {       # doar pentru Hyperframes; ffmpeg-ul e deja în aplicație
+        "linux-x64": (f"{_FPU}-linux-x64.gz", "25d9b6ccb05e3d9de9e04e31e2506d8dd7f9f0418981965ac6df12e8d3afd067", "ffprobe"),
+        "macos-arm64": (f"{_FPU}-darwin-arm64.gz", "d986a8ec7b030899fe66a8a288ed809a3543338705a3ce178cfb85869c5d80be", "ffprobe"),
+        "windows-x64": (f"{_FPU}-win32-x64.gz", "f309e6223ad89d2fe54bccd420a7709b66fd27540674e92309578ed491a43c8d", "ffprobe.exe")}),
     "chrome": (_CR, {
         "linux-x64": (f"{_CRU}/linux64/chrome-headless-shell-linux64.zip", "698e182d4e1144476a76e1453057a7cd8b4a5532270ff8813942df620b02a802",
                       "chrome-headless-shell-linux64/chrome-headless-shell"),
@@ -121,6 +126,11 @@ def unpack(arch: Path, dest: Path) -> None:
 
         with tarfile.open(arch) as t:
             t.extractall(dest, filter="data")
+    elif arch.name.endswith(".gz"):      # un singur program, comprimat
+        import gzip
+
+        with gzip.open(arch) as f, open(dest / ("ffprobe.exe" if sys.platform == "win32" else "ffprobe"), "wb") as g:
+            shutil.copyfileobj(f, g)
     elif sys.platform == "darwin":       # zipfile pierde legăturile și drepturile din .app
         subprocess.run(["ditto", "-x", "-k", str(arch), str(dest)], check=True, capture_output=True)
     else:
@@ -195,7 +205,7 @@ def install(name: str, log=_err) -> str:
         return hyperframes()
     if name == "scans":
         return ensure_scans()["dir"]
-    raise EngineError("motor: godot, hyperframes, effectcraft, chrome, node sau scans")
+    raise EngineError("motor: godot, hyperframes, effectcraft, chrome, node, ffprobe sau scans")
 
 
 def ensure(name: str) -> str:

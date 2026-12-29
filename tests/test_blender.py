@@ -180,3 +180,8 @@ def test_draft_is_a_separate_fast_cache_at_full_size(tmp_path):
                          "fps": 30.0, "duration": 0.1, "images": {}, "out_dir": str(tmp_path / "d")})
     im = cv2.imread(str(out / "00000.png"), cv2.IMREAD_UNCHANGED)
     assert im.shape == (384, 216, 4) and (im[..., 3] > 0).mean() > 0.01
+
+
+def test_crash_without_a_graphics_card_falls_back_to_cycles():
+    assert bl._gpu_failure("Blender: Error   : EXCEPTION_ACCESS_VIOLATION")        # Windows fără driver OpenGL
+    assert not bl._gpu_failure("Blender: NameError: context (rândul 2 din codul tău)")

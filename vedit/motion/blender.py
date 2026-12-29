@@ -224,7 +224,7 @@ def _why(log: str) -> str:
 
 
 def _gpu_failure(msg: str) -> bool:
-    return bool(re.search(r"GPU|EGL|OpenGL|Vulkan|context|backend", msg)) and "codul tău" not in msg
+    return bool(re.search(r"GPU|EGL|OpenGL|Vulkan|context|backend|ACCESS_VIOLATION|SIGSEGV", msg)) and "codul tău" not in msg
 
 
 def _prepare(job: dict, work: Path) -> dict:
