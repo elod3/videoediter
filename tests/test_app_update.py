@@ -64,3 +64,44 @@ def test_damaged_download_is_refused(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError, match="nu e întreg"):
         U.prepare({"version": "9.9.9", "url": f.as_uri(), "sha": "0" * 64}, base)
     assert not (base / U.NEW).exists() and (base / "vedit").read_text() == "vechi"
+
+
+def test_update_button_closes_the_app_and_hands_over(tmp_path, monkeypatch):
+    pytest.importorskip("PySide6")
+    monkeypatch.setenv("VEDIT_HOME", str(tmp_path))
+    monkeypatch.setenv("VEDIT_APP_MUTE", "1")
+    import time
+
+    from PySide6.QtWidgets import QMessageBox
+
+    from vedit.app.main import Main, make_app
+
+    app, w, did = make_app(), Main(), []
+    rel = {"version": "9.9.9", "url": "", "sha": "", "size": 1, "page": U.PAGE}
+    monkeypatch.setattr(U, "check", lambda: rel)
+    monkeypatch.setattr(U, "packaged", lambda: True)
+    monkeypatch.setattr(U, "hand_over", lambda new, base: did.append(new))
+    monkeypatch.setattr(type(app), "quit", staticmethod(lambda: did.append("quit")))
+
+    def until(ok):
+        end = time.time() + 10
+        while not ok() and time.time() < end:
+            app.processEvents()
+            time.sleep(0.01)
+        assert ok()
+
+    w.show()
+    w.check_update()
+    until(w.news.isVisible)
+    monkeypatch.setattr(U, "prepare", lambda *a: (_ for _ in ()).throw(RuntimeError("nu e întreg")))
+    w.update_app()
+    until(lambda: "nu e întreg" in w.news_text.text() and w.news_go.isEnabled())
+    monkeypatch.setattr(U, "prepare", lambda *a: "nou")
+    monkeypatch.setattr(QMessageBox, "question", lambda *a: QMessageBox.StandardButton.No)
+    w.update_app()
+    until(lambda: "pregătit" in w.news_text.text())
+    assert not did and w.isVisible()                    # „nu” lasă aplicația deschisă
+    monkeypatch.setattr(QMessageBox, "question", lambda *a: QMessageBox.StandardButton.Yes)
+    w.update_app()
+    until(lambda: did == ["nou", "quit"])
+    assert not w.isVisible()
