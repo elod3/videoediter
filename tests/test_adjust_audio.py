@@ -66,6 +66,7 @@ ROW = {"eq": True, "eq_log": -12, "eq_lof": 200, "eq_hig": 6, "eq_hif": 3000}
 
 
 def test_eq_curve_matches_the_filter():
+    pytest.importorskip("av")
     t = np.arange(48000) / 48000
     for f in (60, 200, 1000, 3000, 9000):
         x = np.repeat((.1 * np.sin(2 * np.pi * f * t))[:, None], 2, 1).astype(np.float32)
@@ -74,6 +75,7 @@ def test_eq_curve_matches_the_filter():
 
 
 def test_stream_blocks_equal_one_piece():
+    pytest.importorskip("av")
     rng = np.random.default_rng(1)
     x = (rng.normal(0, .15, (48000, 2)) * np.linspace(0, 2, 48000)[:, None]).astype(np.float32)
     spec = trackfx.chain({**ROW, "comp": True, "c_th": -24, "gate": True})
@@ -103,6 +105,7 @@ def test_eq_and_fader_in_export(proj, tmp_path):
 
 
 def test_romanian_numbers_do_not_break_the_filters():
+    pytest.importorskip("av")
     import locale
 
     was = locale.setlocale(locale.LC_NUMERIC)
